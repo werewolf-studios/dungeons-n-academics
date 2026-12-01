@@ -1,0 +1,24 @@
+PASS spawn pose is the authored top-down default (pitch -99.999985)
+PASS spawn camera distance is the default
+PASS spawn yaw 0: Move Down walks -Z (existing mapping preserved)
+PASS zone pitches the camera out at entry (pitch -154.97957 from -99.999985)
+PASS east wall: spring-arm no longer clamps (distance 13.998886 from 11)
+PASS east wall: yaw aims east (yaw 90.03222)
+PASS east wall: camera stays on the room-center side (cam (-62.685184, 6.9207067, 89.80714), player (-50, -0.32926452, 89.8))
+PASS yaw ~90: Move Up walks +X (controls rotate with the camera, v=(10.000075, 0.0082451105, -0.0059509273))
+PASS west wall: yaw aims west (yaw 269.8928)
+PASS west wall: camera on the center side
+PASS south wall: yaw aims south (yaw 180.03123)
+PASS south wall: camera on the center side
+PASS north wall: yaw aims north (yaw 359.9361)
+PASS north wall: camera on the center side
+PASS walked toward the south wall (z=80.447426)
+PASS walking east->south: camera turns toward the approached wall (yaw 484.94522 from 450.03287)
+PASS camera actually anticipated the turn (yaw moved >15 deg)
+PASS aim is not twitchy between focus points (max per-frame yaw step 1.317688 deg)
+PASS setup: interaction volume overlaps both the wall and the button
+PASS wall button toggles even while the wall is in the overlap list
+PASS pitch returns to top-down outside zones
+PASS distance returns to default outside zones
+PASS fov returns to default outside zones
+PASS yaw returns to base outside zones

@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Puzzles/WallButtonPuzzle.cs" id="1_puzzle"]
 [ext_resource type="PackedScene" path="res://Scenes/Puzzles/wall_number_button.tscn" id="2_button"]
+[ext_resource type="PackedScene" path="res://Scenes/camera_zone.tscn" id="3_zone"]
 
 [sub_resource type="LabelSettings" id="LabelSettings_equation"]
 font_size = 160
@@ -12,6 +13,9 @@ outline_color = Color(0.03, 0.02, 0.06, 1)
 font_size = 84
 outline_size = 16
 outline_color = Color(0.03, 0.02, 0.06, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_roomzone"]
+size = Vector3(40, 3, 27)
 
 [node name="WallButtonPuzzle" type="Node3D" node_paths=PackedStringArray("EquationLabel", "TotalLabel")]
 script = ExtResource("1_puzzle")
@@ -57,3 +61,16 @@ Value = 4
 position = Vector3(6.2, 1.3, -13.9)
 rotation_degrees = Vector3(0, 0, 0)
 Value = 5
+
+[node name="CameraZone" parent="." instance=ExtResource("3_zone")]
+ZonePriority = 1
+PitchDegrees = -155.0
+Distance = 14.0
+Fov = 70.0
+AimMode = 2
+CenterDeadzone = 3.0
+LeadClampDegrees = 12.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CameraZone"]
+position = Vector3(0, 1.5, 0)
+shape = SubResource("BoxShape3D_roomzone")

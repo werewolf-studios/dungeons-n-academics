@@ -29,12 +29,15 @@ public partial class Player : CharacterBody3D
 
     private ExplorationCharacterVisual maleVisual;
     private ExplorationCharacterVisual femaleVisual;
+    private CameraFollower cameraFollower;
 
     public override void _Ready()
     {
         maleVisual = GetNodeOrNull<ExplorationCharacterVisual>("Pivot/Male-Character");
         femaleVisual = GetNodeOrNull<ExplorationCharacterVisual>("Pivot/Female-Character");
         ApplyCharacterVisibility();
+        // Scenes without a follower (standalone tests) get null and keep world-axis mapping.
+        cameraFollower = GetTree().GetFirstNodeInGroup("CameraFollower") as CameraFollower;
     }
 
     private void ApplyCharacterVisibility()
@@ -73,10 +76,17 @@ public partial class Player : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         // Keys, D-pad and left stick combine into one analog vector (length 0..1, deadzone
-        // applied). Right is -X and Up is +Z in this level's camera framing.
+        // applied). The vector is screen-relative: at camera yaw 0, Right is -X and Up is +Z.
+        // Rotating it by the follower's yaw keeps Up = up-screen when a CameraZone swings
+        // the camera.
         Vector2 move = Input.GetVector("(Overworld) Move Right", "(Overworld) Move Left",
             "(Overworld) Move Down", "(Overworld) Move Up");
-        var direction = new Vector3(move.X, 0, move.Y);
+        Vector3 direction = new Vector3(move.X, 0, move.Y);
+        float cameraYaw = cameraFollower?.Rotation.Y ?? 0f;
+        if (cameraYaw != 0f)
+        {
+            direction = direction.Rotated(Vector3.Up, cameraYaw);
+        }
         float tilt = move.Length();
 
         // Direction is normalized so diagonals and partial tilt never exceed the chosen speed.
@@ -182,14 +192,16 @@ public partial class Player : CharacterBody3D
             singlePressInteract = true;
             GD.Print("Checking");
 
-            // Checks for objects in range within the interact group
-            foreach (CharacterBody3D body in GetNode<Area3D>("Pivot/InteractionCollider").GetOverlappingBodies())
+            // Checks for objects in range within the interact group. The overlap list can
+            // also contain StaticBody3D walls/floors, so cast per element instead of in the
+            // foreach — a hard cast would throw and abort the whole interaction pass.
+            foreach (Node3D body in GetNode<Area3D>("Pivot/InteractionCollider").GetOverlappingBodies())
             {
                 GD.Print("Group Check");
-                if (body.IsInGroup("Interactable"))
+                if (body is CharacterBody3D characterBody && characterBody.IsInGroup("Interactable"))
                 {
                     GD.Print("Object Found");
-                    body.Call("Interaction", this);
+                    characterBody.Call("Interaction", this);
                 }
             }
         }

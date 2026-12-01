@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bvxao1athsgyt"]
+
+[ext_resource type="Script" path="res://Tests/Exploration/CameraZoneValidation.cs" id="1"]
+
+[node name="CameraZoneValidation" type="Node"]
+script = ExtResource("1")

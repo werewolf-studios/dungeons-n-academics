@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://bmol5ued81a3e"]
+
+[ext_resource type="Script" path="res://Scripts/CameraZone.cs" id="1_zone"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_zone"]
+size = Vector3(4, 3, 4)
+
+[node name="CameraZone" type="Area3D"]
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("1_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_zone")
