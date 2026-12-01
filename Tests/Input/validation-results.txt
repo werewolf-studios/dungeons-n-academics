@@ -4,6 +4,8 @@ PASS stick inside the deadzone stays idle
 PASS D-pad moves at full speed
 PASS D-pad diagonal stays normalized
 PASS LB still forces walking
+PASS D-pad up opens the items menu in the overworld
+PASS B closes the items menu and resumes the overworld
 PASS Start opens the pause menu and pauses the game
 PASS Resume has gamepad focus
 PASS opening the pause menu plays the pause sound, not a move tick
@@ -30,6 +32,10 @@ PASS a 7-degree off-axis stick pushes a block
 PASS a clear diagonal stick does not push a block
 PASS player turn starts with focus on Attack
 PASS a menu taking focus on its own makes no sound
+PASS D-pad up does not open the items menu in battle
+PASS the battle Items button opens the items menu
+PASS B closes the battle items menu
+PASS focus returns to the battle command row after closing the items menu
 PASS A on Attack opens the quiz
 PASS quiz starts with focus on the first answer
 PASS D-pad moves between answers
@@ -48,3 +54,5 @@ PASS A opens the shared settings panel in place of the main buttons
 PASS D-pad down reaches Display Mode
 PASS menu music player is routed to the Music bus
 PASS B closes settings
+PASS D-pad up does not open the items menu on the main menu
+PASS the main menu keeps gamepad focus after D-pad up

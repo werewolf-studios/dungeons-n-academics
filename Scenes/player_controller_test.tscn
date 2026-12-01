@@ -432,6 +432,14 @@ shape = SubResource("BoxShape3D_doorwall_west")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -41.35, 2, 94.12319)
 shape = SubResource("BoxShape3D_doorwall_east")
 
+[node name="DoorWallEast2" type="CollisionShape3D" parent="World" unique_id=121754228]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -41.35, 2, 94.12319)
+shape = SubResource("BoxShape3D_doorwall_east")
+
+[node name="DoorWallEast3" type="CollisionShape3D" parent="World" unique_id=1062944278]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -47.604084, 2, 88.93468)
+shape = SubResource("BoxShape3D_doorwall_east")
+
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1632692811]
 transform = Transform3D(1, 0, 0, 0, 0.25881907, 0.9659258, 0, -0.9659258, 0.25881907, -1, 14, 0)
 
@@ -519,7 +527,6 @@ playerRef = NodePath("../Player")
 cameraRef = NodePath("../CameraFollower")
 newPlayerLocation = Vector3(-50, 1, 89.8)
 newCameraLocation = Vector3(-50, 1, 89.8)
-TeleportEnabled = true
 StartsLocked = true
 
 [node name="Door8" parent="." unique_id=1313823420 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]

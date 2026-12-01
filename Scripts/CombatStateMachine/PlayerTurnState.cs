@@ -53,8 +53,13 @@ public partial class PlayerTurnState : CombatState
         // Hide the command row so focus cannot escape the inventory while it is open.
         HideButtons();
         // Using an item does not spend the turn: close back to the command menu
-        // and let the player still Attack or use Special.
-        menu.OpenForBattle(player, _ => ShowButtons());
+        // and let the player still Attack or use Special. Closing releases GUI
+        // focus, so put it back on the Items command or gamepad input goes dead.
+        menu.OpenForBattle(player, _ =>
+        {
+            ShowButtons();
+            ItemsButton.CallDeferred(Control.MethodName.GrabFocus);
+        });
     }
 
     private void ShowButtons()

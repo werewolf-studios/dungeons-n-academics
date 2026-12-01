@@ -225,12 +225,15 @@ public partial class InventoryMenu : CanvasLayer
 
     private bool CanOpen()
     {
-        // A pause menu or another modal already owns the game.
+        // A pause menu, the defeat screen, or another modal already owns the game.
         if (GetTree().Paused) return false;
         if (FindQuiz(GetTree().Root)) return false;
         // In battle the Items command owns this menu; Tab/D-pad must not open it.
-        if (FindCombatMain(GetTree().CurrentScene) != null) return false;
-        return true;
+        if (FindCombatMain(GetTree().Root) != null) return false;
+        // Exploration is the only place D-pad Up/Tab may open the menu. The title
+        // screen, practice scenes and combat have no overworld Player, and opening
+        // over the menu used to strand focus there after closing.
+        return FindPlayer(GetTree().Root) != null;
     }
 
     private static bool FindQuiz(Node node)
@@ -250,6 +253,18 @@ public partial class InventoryMenu : CanvasLayer
         foreach (Node child in node.GetChildren())
         {
             var found = FindCombatMain(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static Player FindPlayer(Node node)
+    {
+        if (node == null) return null;
+        if (node is Player player) return player;
+        foreach (Node child in node.GetChildren())
+        {
+            var found = FindPlayer(child);
             if (found != null) return found;
         }
         return null;

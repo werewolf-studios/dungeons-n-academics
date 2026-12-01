@@ -12,6 +12,7 @@ public partial class InputValidation : Node3D
     private const string TestSettingsPath = "user://settings_test.cfg";
     private readonly List<string> passed = new();
     private PauseMenu pause;
+    private InventoryMenu inventory;
 
     public override async void _Ready()
     {
@@ -35,6 +36,7 @@ public partial class InputValidation : Node3D
         try
         {
             pause = GetNode<PauseMenu>("/root/PauseMenu");
+            inventory = GetNode<InventoryMenu>("/root/InventoryMenu");
             await Overworld();
             await Combat();
             await MainMenu();
@@ -85,6 +87,12 @@ public partial class InputValidation : Node3D
         await Physics(8);
         Check(brother.CurrentClip == "Walk" && HorizontalSpeed(player) < 4, "LB still forces walking");
         Button(JoyButton.LeftShoulder, false);
+
+        // The items menu belongs to exploration: D-pad Up opens it here.
+        await Tap(JoyButton.DpadUp);
+        Check(inventory.IsOpen && GetTree().Paused, "D-pad up opens the items menu in the overworld");
+        await Tap(JoyButton.B);
+        Check(!inventory.IsOpen && !GetTree().Paused, "B closes the items menu and resumes the overworld");
 
         // Pause while moving: everything freezes.
         await Tap(JoyButton.Start);
@@ -206,12 +214,32 @@ public partial class InputValidation : Node3D
     private async Task Combat()
     {
         UiFeedback.Instance.LastSound = "";
+        // A battle entered from the dungeon keeps the idle exploration Player in the
+        // tree, so include one: the D-pad gate must rely on the battle check, not on
+        // the absence of an overworld avatar.
+        var overworldPlayer = GD.Load<PackedScene>("res://Scenes/player.tscn").Instantiate<Player>();
+        overworldPlayer.ProcessMode = ProcessModeEnum.Disabled;
+        AddChild(overworldPlayer);
         var combat = GD.Load<PackedScene>("res://Scenes/CombatSystem/combat_main.tscn").Instantiate<CombatMain>();
         AddChild(combat);
         await Frames(4);
         var csm = combat.GetNode<CombatStateMachine>("CombatStateMachine");
         Check(Focused()?.Name == "AttackButton", "player turn starts with focus on Attack");
         Check(UiFeedback.Instance.LastSound == "", "a menu taking focus on its own makes no sound");
+
+        // In battle only the Items command may open the inventory.
+        await Tap(JoyButton.DpadUp);
+        Check(!inventory.IsOpen && !GetTree().Paused, "D-pad up does not open the items menu in battle");
+        var itemsButton = combat.GetNode<Button>("CombatUI/ItemsButton");
+        itemsButton.GrabFocus();
+        await Tap(JoyButton.A);
+        Check(inventory.IsOpen && GetTree().Paused, "the battle Items button opens the items menu");
+        await Tap(JoyButton.B);
+        Check(!inventory.IsOpen && !GetTree().Paused, "B closes the battle items menu");
+        await Frames(2);
+        Check(Focused()?.Name == "ItemsButton", "focus returns to the battle command row after closing the items menu");
+        combat.GetNode<Button>("CombatUI/AttackButton").GrabFocus();
+
         await Tap(JoyButton.A);
         await Frames(4);
         var quiz = combat.GetNode<QuestionManager>("Main/QuestionsUI");
@@ -246,6 +274,7 @@ public partial class InputValidation : Node3D
         Check(!GetTree().Paused, "Start resumes");
         await Until(() => csm.CurrentState.Name != "QuestionState", 7, "quiz finishes after resuming");
         combat.QueueFree();
+        overworldPlayer.QueueFree();
         await Frames(3);
     }
 
@@ -273,6 +302,12 @@ public partial class InputValidation : Node3D
         await Tap(JoyButton.B);
         await Frames(2);
         Check(!panel.Visible && Focused()?.Name == "Settings Button", "B closes settings");
+
+        // Regression: the items menu must stay out of the title screen, where opening
+        // it and closing it stranded gamepad focus and soft-locked the menu.
+        await Tap(JoyButton.DpadUp);
+        Check(!inventory.IsOpen && !GetTree().Paused, "D-pad up does not open the items menu on the main menu");
+        Check(Focused() != null, "the main menu keeps gamepad focus after D-pad up");
     }
 
     // ---------------- helpers ----------------
