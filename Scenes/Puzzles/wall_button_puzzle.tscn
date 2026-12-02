@@ -71,6 +71,6 @@ AimMode = 2
 CenterDeadzone = 3.0
 LeadClampDegrees = 12.0
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="CameraZone"]
+[node name="CollisionShape3D" parent="CameraZone"]
 position = Vector3(0, 1.5, 0)
 shape = SubResource("BoxShape3D_roomzone")
