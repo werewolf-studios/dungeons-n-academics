@@ -106,6 +106,16 @@ public partial class PlayerSaveData : Node
     /// <summary>Returns the pool to full (used when a defeat ends a battle).</summary>
     public void ResetHealth() => Health = MaxHealth;
 
+    /// <summary>
+    /// Resets coins, XP, health and inventory to their defaults and persists the
+    /// reset, so a new game never inherits a previous save (Start Game).
+    /// </summary>
+    public void ResetToDefaults()
+    {
+        SetModel(new PlayerSaveDataModel());
+        SaveData();
+    }
+
     public int GetItemCount(string itemId) =>
         itemId != null && Model.Items.TryGetValue(itemId, out int count) ? count : 0;
 

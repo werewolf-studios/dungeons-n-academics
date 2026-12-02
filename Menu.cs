@@ -26,6 +26,15 @@ public partial class Menu : CanvasLayer
 
 	public void _on_start_button_pressed()
 	{
+		// A new game starts from the defaults, never from a previous save.
+		SaveManager.Instance.PlayerData.ResetToDefaults();
+		GetTree().ChangeSceneToFile(levelPath);
+	}
+
+	public void _on_load_button_pressed()
+	{
+		// The only path that loads the saved coins, inventory and health.
+		SaveManager.Instance.LoadPlayerDataBinary();
 		GetTree().ChangeSceneToFile(levelPath);
 	}
 

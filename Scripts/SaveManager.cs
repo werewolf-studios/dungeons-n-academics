@@ -25,15 +25,10 @@ public partial class SaveManager : Node
 	string SavePathJson = "user://savegame.json";
 	string SavePathBinary = "user://savegame.save"; // can be any extension for binary
 
-	public override void _EnterTree()
-	{
-		// Load before any scene's _EnterTree/_Ready reads PlayerData (the combat
-		// player seeds its health in _EnterTree, which runs before autoload _Ready).
-		if (FileAccess.FileExists(SavePathBinary))
-		{
-			LoadPlayerDataBinary();
-		}
-	}
+	// No load at startup: PlayerData starts at the defaults and the saved variables
+	// are only loaded when the player picks "Load Game" in the main menu
+	// (Menu._on_load_button_pressed calls LoadPlayerDataBinary before the level loads,
+	// so scenes like the combat player still read the saved health in _EnterTree).
 
 	// Question file locations
 	string mathQuestionsThirdGradePathJson = "res://QuestionsFolder/ThirdGrade/math_questions.json";

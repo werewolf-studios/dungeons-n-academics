@@ -290,6 +290,8 @@ public partial class InputValidation : Node3D
         await Tap(JoyButton.Start);
         Check(!pause.IsOpen && !GetTree().Paused, "Start does not pause on the main menu");
         await Tap(JoyButton.DpadDown);
+        Check(Focused()?.Name == "Load Button", "D-pad moves from Start Game to Load Game");
+        await Tap(JoyButton.DpadDown);
         Check(Focused()?.Name == "Settings Button", "D-pad moves through the main menu");
         await Tap(JoyButton.A);
         await Frames(2);
