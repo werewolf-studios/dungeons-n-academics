@@ -33,7 +33,7 @@ public partial class CameraZoneValidation : Node
             var world = GD.Load<PackedScene>("res://Scenes/player_controller_test.tscn").Instantiate();
             AddChild(world);
             // Keep validation confined to exploration, same as the world review.
-            foreach (string name in new[] { "EnemyX", "EnemyX2" })
+            foreach (string name in new[] { "RoomCentral/EnemyX", "RoomWestHall/EnemyX2" })
             {
                 Node enemy = world.GetNodeOrNull(name);
                 if (enemy != null)
@@ -137,7 +137,7 @@ public partial class CameraZoneValidation : Node
             // Wall-button interaction: pressed against the west wall button (Button6), the
             // interaction volume overlaps both the wall (StaticBody3D) and the button. The wall
             // must be skipped without a cast exception aborting the pass, and the button toggles.
-            var button6 = world.GetNode<WallNumberButton>("WallButtonPuzzle/Button6");
+            var button6 = world.GetNode<WallNumberButton>("RoomEnd/WallButtonPuzzle/Button6");
             Teleport(new Vector3(-89.34f, 1, 96.022f));
             player.GetNode<Node3D>("Pivot").Rotation = new Vector3(0, Mathf.Pi / 2f, 0); // face -X, into the west wall
             await Frames(5);
