@@ -9,8 +9,9 @@ public partial class Coin : Area3D
 	/// <param name="player"></param>
 	public void OnBodyEntered(CharacterBody3D player)
 	{
-		//functionality here
-		GD.Print("Item Picked Up");
+		// Collecting coins in the level is the only way to obtain them.
+		SaveManager.Instance.PlayerData.Coins += 1;
+		GD.Print("Coin Picked Up");
 
 		//deletes object
 		QueueFree();

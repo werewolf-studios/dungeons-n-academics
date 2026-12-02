@@ -207,15 +207,13 @@ public partial class QuestionManager : CanvasLayer
 
 		if (button.Text == correctAnswer)
 		{
-			// Award the player if they got the correct answer
+			// A correct answer drives the combat flow; coins come only from
+			// collecting them in the level, not from answering questions.
 			EmitSignal(SignalName.CorrectAnswer);
-			SaveManager.Instance.PlayerData.Coins += 10; // Award 10 coins for correct answer
 		}
 		else
 		{
 			EmitSignal(SignalName.WrongAnswer);
-			// Handle incorrect answer
-			SaveManager.Instance.PlayerData.Coins -= 10;
 		}
 		
 		_ = DisplayCorrectAnswer();
@@ -229,7 +227,6 @@ public partial class QuestionManager : CanvasLayer
 		if (didPlayerAnswer) return;
 		didPlayerAnswer = true;
 		EmitSignal(SignalName.WrongAnswer);
-		SaveManager.Instance.PlayerData.Coins -= 10;
 		_ = DisplayCorrectAnswer();
 	}
 

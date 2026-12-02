@@ -16,7 +16,7 @@ public partial class InputValidation : Node3D
 
     public override async void _Ready()
     {
-        // The quiz awards/deducts coins and saves immediately; put the player's save back afterwards.
+        // Put the player's save back afterwards in case a check changed it (the quiz no longer touches coins).
         SaveManager.Instance.LoadPlayerDataBinary();
         int savedCoins = SaveManager.Instance.PlayerData.Coins;
         int savedXp = SaveManager.Instance.PlayerData.XP;
