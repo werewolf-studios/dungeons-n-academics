@@ -9,7 +9,7 @@ public partial class ExplorationWorldReview : Node
         var world = GD.Load<PackedScene>("res://Scenes/player_controller_test.tscn").Instantiate();
         AddChild(world);
         // Keep review captures confined to exploration.
-        foreach (string name in new[] { "EnemyX", "EnemyX2" })
+        foreach (string name in new[] { "RoomCentral/EnemyX", "RoomWestHall/EnemyX2" })
             world.GetNode(name).ProcessMode = ProcessModeEnum.Disabled;
         await Frames(10);
         await Capture("brother-idle");
