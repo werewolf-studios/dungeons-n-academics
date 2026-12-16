@@ -211,7 +211,7 @@ size = Vector3(0.6, 4, 29.2)
 
 [sub_resource type="BoxMesh" id="BoxMesh_floor_RoomEnd_0"]
 material = SubResource("StandardMaterial3D_floor")
-size = Vector3(2.0272, 0.169, 2.0112)
+size = Vector3(41.82475, 0.169, 27.35225)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_demoend"]
 size = Vector3(1.6, 3, 0.7)
@@ -314,10 +314,10 @@ transform = Transform3D(-0.050000004, 0, 4.371138e-09, 0, 1, 0, -4.371138e-09, 0
 
 [node name="Door2" parent="RoomStart" unique_id=735968182 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 1, 10)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(1, 1, 23)
 newCameraLocation = Vector3(0, 1, 26)
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="Fire" parent="RoomStart" unique_id=217483579 instance=ExtResource("13_8b84w")]
 transform = Transform3D(0.056864522, 0, -0.4967559, 0, 0.5, 0, 0.4967559, 0, 0.056864522, 4.3575664, -0.40276957, 7.8331766)
@@ -344,9 +344,8 @@ shape = SubResource("BoxShape3D_8b84w")
 transform = Transform3D(-4.371139e-07, 0, 1, 0, 5, 0, -10, 0, -4.371139e-08, -2, 1, 0)
 shape = SubResource("BoxShape3D_8b84w")
 
-[node name="MathSystemTest" parent="RoomStart" unique_id=1256670147 node_paths=PackedStringArray("puzzleParts") instance=ExtResource("12_omupu")]
+[node name="MathSystemTest" parent="RoomStart" unique_id=1256670147 instance=ExtResource("12_omupu")]
 answers = PackedFloat32Array(2)
-puzzleParts = [null, null, null]
 
 [node name="Chest" parent="RoomStart" unique_id=101544479 instance=ExtResource("23_hrye0")]
 transform = Transform3D(-0.99999905, 0, 0.0013981173, 0, 1, 0, -0.0013981173, 0, -0.99999905, -5.942414, -0.5, 8.779587)
@@ -420,11 +419,11 @@ transform = Transform3D(-0.9998917, 0, 0.001169305, 0, 0.9998924, 0, -0.00116930
 
 [node name="Door5" parent="RoomHall" unique_id=220104102 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.26, 1, 20.828457)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(1, 1, 8)
 newCameraLocation = Vector3(0, 1, 0)
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="RoomCentral" type="Node3D" parent="." unique_id=769995580]
 
@@ -485,22 +484,21 @@ mesh = SubResource("BoxMesh_floor_RoomCentral_0")
 
 [node name="Door7" parent="RoomCentral" unique_id=486056227 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.26, 1, 50.397594)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(0, 1, 37.5)
 newCameraLocation = Vector3(0, 1, 37.5)
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="Door8" parent="RoomCentral" unique_id=1313823420 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 1, 40.140427)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(1, 1, 55)
 newCameraLocation = Vector3(0, 1, 55)
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
-[node name="EnemyX" parent="RoomCentral" unique_id=94392762 node_paths=PackedStringArray("doorsToUnlock") instance=ExtResource("22_bijy0")]
+[node name="EnemyX" parent="RoomCentral" unique_id=94392762 instance=ExtResource("22_bijy0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 33.43873)
-doorsToUnlock = [NodePath("../../RoomHall/Door5"), NodePath("../Door8")]
 
 [node name="RoomEquation" type="Node3D" parent="." unique_id=907516216]
 
@@ -592,16 +590,14 @@ transform = Transform3D(-0.9999631, 0, 0.00116939, 0, 0.9999638, 0, -0.00116939,
 
 [node name="Door3" parent="RoomEquation" unique_id=846634546 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -10.396922, 1, 60.43333)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(-24, 1, 31)
 newCameraLocation = Vector3(-24, 1, 31)
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
-[node name="MathSystem" parent="RoomEquation" unique_id=514112647 node_paths=PackedStringArray("puzzleParts", "doorsToUnlock") instance=ExtResource("12_omupu")]
+[node name="MathSystem" parent="RoomEquation" unique_id=514112647 instance=ExtResource("12_omupu")]
 answers = PackedFloat32Array(4)
-puzzleParts = [NodePath("TilePlate"), NodePath("TilePlate3"), NodePath("Button2")]
-doorsToUnlock = [NodePath("../Door3")]
 
 [node name="TilePlate" parent="RoomEquation/MathSystem" unique_id=562736670 instance=ExtResource("8_pc80o")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.171852, 0, 63.866035)
@@ -744,31 +740,29 @@ transform = Transform3D(-0.9998918, 0, 0.001169304, 0, 0.9998924, 0, -0.00116930
 
 [node name="Door4" parent="RoomWest" unique_id=1361419556 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(1.1920929e-07, 0, -1, 0, 1, 0, 1, 0, 1.1920929e-07, -21.77431, 1, 31.276794)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(-7.5, 1, 60)
 newCameraLocation = Vector3(-7.5, 1, 60)
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="Door10" parent="RoomWest" unique_id=206175471 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -31.64697, 1, 40.97493)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(-31, 1, 55)
 newCameraLocation = Vector3(-31, 1, 55)
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="Door6" parent="RoomWest" unique_id=592323057 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.66, 1, 52.844177)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(-31, 1, 37.5)
 newCameraLocation = Vector3(-31, 1, 37.5)
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
-[node name="MathSystemTest2" parent="RoomWest" unique_id=1914444878 node_paths=PackedStringArray("puzzleParts", "doorsToUnlock") instance=ExtResource("12_omupu")]
+[node name="MathSystemTest2" parent="RoomWest" unique_id=1914444878 instance=ExtResource("12_omupu")]
 answers = PackedFloat32Array(4)
-puzzleParts = [NodePath("TilePlate"), NodePath("TilePlate2"), NodePath("Button")]
-doorsToUnlock = [NodePath("../Door10")]
 
 [node name="TilePickUp2" parent="RoomWest/MathSystemTest2" unique_id=1277418436 instance=ExtResource("9_bv58s")]
 index = 10
@@ -1129,33 +1123,32 @@ transform = Transform3D(0.009580745, 0, 0.9998431, 0, 0.999889, 0, -0.9998431, 0
 
 [node name="Door12" parent="RoomWestHall" unique_id=1312801204 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.710688, 1, 79.24881)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(-31, 1, 69.5)
 newCameraLocation = Vector3(-31, 1, 69.5)
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="Door13" parent="RoomWestHall" unique_id=1481669421 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(-0.014861893, 0, 0.9998895, 0, 1, 0, -0.9998895, 0, -0.014861893, -41.22688, 1, 88.81421)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(-50, 1, 89.8)
 newCameraLocation = Vector3(-50, 1, 89.8)
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="Door9" parent="RoomWestHall" unique_id=1568455341 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -31.4, 1, 72.15614)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 newPlayerLocation = Vector3(-31, 1, 82)
 newCameraLocation = Vector3(-31, 1, 80)
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="DirectionalLight3D2" type="DirectionalLight3D" parent="RoomWestHall" unique_id=610564566]
 transform = Transform3D(1, 0, 0, 0, 0.25881907, 0.9659258, 0, -0.9659258, 0.25881907, -32.424515, 14, 89.371735)
 
-[node name="GrowingEquationManager" parent="RoomWestHall" unique_id=1650142338 node_paths=PackedStringArray("doorsToUnlock") instance=ExtResource("9_f3xit")]
+[node name="GrowingEquationManager" parent="RoomWestHall" unique_id=1650142338 instance=ExtResource("9_f3xit")]
 transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, -32.424515, 5, 93.371735)
-doorsToUnlock = [NodePath("../Door13")]
 startNumber = 1
 resultNumber = 5
 equations = PackedStringArray("+1", "+3", "-2", "+2")
@@ -1176,9 +1169,8 @@ answers = PackedFloat32Array(4, 6, 3, 2)
 transform = Transform3D(1, 0, 1.7484555e-07, 0, 1, 0, -1.7484555e-07, 0, 1, -6, -5, -1.9999995)
 answers = PackedFloat32Array(2, 5, 2, 5)
 
-[node name="EnemyX2" parent="RoomWestHall" unique_id=584595893 node_paths=PackedStringArray("doorsToUnlock") instance=ExtResource("22_bijy0")]
+[node name="EnemyX2" parent="RoomWestHall" unique_id=584595893 instance=ExtResource("22_bijy0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.763657, 1.751143, 67.05531)
-doorsToUnlock = [NodePath("../../RoomWest/Door6"), NodePath("../Door9")]
 
 [node name="Chest3" parent="RoomWestHall" unique_id=354361875 instance=ExtResource("23_hrye0")]
 transform = Transform3D(-0.99999666, 0, 0.0025767377, 0, 1, 0, -0.0025767377, 0, -0.99999666, -27.393187, -0.5, 71.477455)
@@ -1250,15 +1242,15 @@ transform = Transform3D(-3.4990965e-08, 0, 1, 0, 1, 0, -0.8005, 0, -4.371139e-08
 [node name="Floor" type="Node3D" parent="RoomEnd" unique_id=978682111]
 
 [node name="Floor" type="MeshInstance3D" parent="RoomEnd/Floor" unique_id=757452323]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -69.44681, -0.4155, 89.90418)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -69.15492, -0.4155, 89.44016)
 mesh = SubResource("BoxMesh_floor_RoomEnd_0")
 
 [node name="Door14" parent="RoomEnd" unique_id=1093350158 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -90, 1, 89.822)
-playerRef = NodePath("../../Player")
-cameraRef = NodePath("../../CameraFollower")
 TeleportEnabled = false
 StartsLocked = true
+playerRef = NodePath("../../Player")
+cameraRef = NodePath("../../CameraFollower")
 
 [node name="DemoEndTrigger" type="Area3D" parent="RoomEnd" unique_id=1580212800 node_paths=PackedStringArray("requiredDoor")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -89.45, 1.5, 89.822)
@@ -1268,16 +1260,15 @@ requiredDoor = NodePath("../Door14")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RoomEnd/DemoEndTrigger" unique_id=1580212801]
 shape = SubResource("BoxShape3D_demoend")
 
-[node name="WallButtonPuzzle" parent="RoomEnd" unique_id=1411625068 node_paths=PackedStringArray("DoorsToUnlock") instance=ExtResource("28_wallpuzzle")]
+[node name="WallButtonPuzzle" parent="RoomEnd" unique_id=1411625068 instance=ExtResource("28_wallpuzzle")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -69.194, 0, 89.822)
-DoorsToUnlock = [NodePath("../Door14")]
 
 [node name="Player" parent="." unique_id=1667134440 instance=ExtResource("1_gu0sv")]
 Speed = 10
 
 [node name="CameraFollower" parent="." unique_id=956313856 node_paths=PackedStringArray("player") instance=ExtResource("2_gu0sv")]
-player = NodePath("../Player")
 maxCameraDistance = 2.0
+player = NodePath("../Player")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="CameraFollower" unique_id=1423326211]
 transparency = 1.0

@@ -1,16 +1,13 @@
 {
 	"mcpServers": {
 		"godot-mcp-toolkit": {
-			"command": "cmd",
+			"command": "npx",
 			"args": [
-				"/c",
-				"npx",
 				"-y",
-				"@npgamedev/godot-mcp-server@1.1.2"
+				"@npgamedev/godot-mcp-server@latest"
 			],
 			"env": {
-				"GODOT_MCP_CONFIG_VERSION": "1",
-				"npm_config_prefer_offline": "true"
+				"GODOT_MCP_CONFIG_VERSION": "1"
 			}
 		}
 	}
