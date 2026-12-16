@@ -30,6 +30,7 @@
 [ext_resource type="ArrayMesh" path="res://Models/Optimized/stone_wall.res" id="mesh_stonewall"]
 [ext_resource type="ArrayMesh" path="res://Models/Optimized/stone_wall_variant_1.res" id="mesh_stonewall_v1"]
 [ext_resource type="ArrayMesh" path="res://Models/Optimized/stone_wall_variant_2.res" id="mesh_stonewall_v2"]
+[ext_resource type="Script" uid="uid://q6995k8bsvmy9" path="res://Scripts/Tools/RoomGridBuilder.cs" id="29_roomgrid"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_4ayu3"]
 
@@ -195,7 +196,7 @@ size = Vector3(22.866358, 0.169, 44.568333)
 
 [sub_resource type="BoxMesh" id="BoxMesh_floor_RoomWestHall_1"]
 material = SubResource("StandardMaterial3D_floor")
-size = Vector3(6.491646, 0.169, 2.0112)
+size = Vector3(6.491646, 0.169, 29.193657)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ya4er"]
 size = Vector3(42.6, 0.6, 29.2)
@@ -211,7 +212,7 @@ size = Vector3(0.6, 4, 29.2)
 
 [sub_resource type="BoxMesh" id="BoxMesh_floor_RoomEnd_0"]
 material = SubResource("StandardMaterial3D_floor")
-size = Vector3(2.0272, 0.169, 2.0112)
+size = Vector3(42.238792, 0.169, 29.679436)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_demoend"]
 size = Vector3(1.6, 3, 0.7)
@@ -1083,7 +1084,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -33.21113, -0.4155, 77.1955)
 mesh = SubResource("BoxMesh_floor_RoomWestHall_0")
 
 [node name="Floor@2" type="MeshInstance3D" parent="RoomWestHall/Floor" unique_id=1859082674]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.149742, -0.4815, 89.299995)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.149742, -0.4815, 89.33391)
 mesh = SubResource("BoxMesh_floor_RoomWestHall_1")
 
 [node name="DoorwayFill" type="Node3D" parent="RoomWestHall" unique_id=1569091486]
@@ -1250,7 +1251,7 @@ transform = Transform3D(-3.4990965e-08, 0, 1, 0, 1, 0, -0.8005, 0, -4.371139e-08
 [node name="Floor" type="Node3D" parent="RoomEnd" unique_id=978682111]
 
 [node name="Floor" type="MeshInstance3D" parent="RoomEnd/Floor" unique_id=757452323]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -69.44681, -0.4155, 89.90418)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -69.538734, -0.4155, 89.60913)
 mesh = SubResource("BoxMesh_floor_RoomEnd_0")
 
 [node name="Door14" parent="RoomEnd" unique_id=1093350158 node_paths=PackedStringArray("playerRef", "cameraRef") instance=ExtResource("4_oxgd0")]
@@ -1286,3 +1287,6 @@ mesh = SubResource("SphereMesh_gu0sv")
 [editable path="RoomEquation/MathSystem/GridMap"]
 [editable path="RoomWest/MathSystemTest2/GridMap"]
 [editable path="RoomWest/MathSystemTest2/GridMap2"]
+
+[node name="RoomGridBuilder" type="Node3D" parent="."]
+script = ExtResource("29_roomgrid")

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://9sp8q90lywpw3" path="res://Tests/Exploration/RoomGridValidation.cs" id="1"]
+
+[node name="RoomGridValidation" type="Node"]
+script = ExtResource("1")

@@ -41,7 +41,7 @@ project/assembly_name="Dungeons N Academics"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_mcp_toolkit/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_mcp_toolkit/plugin.cfg", "res://addons/room_grid_builder/plugin.cfg")
 
 [global_group]
 
