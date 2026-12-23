@@ -2,10 +2,12 @@ using Godot;
 using System.Collections.Generic;
 
 /// <summary>
-/// Editor tool node that generates a grid of dungeon rooms beneath itself.
-/// The room_grid_builder editor plugin drives Generate()/ClearGenerated() from
-/// its dock panel; the [Export] fields are the serialized variables saved in
-/// the scene (Room Tile Amount x/z, grid size, tile size, doorway width, ...).
+/// Editor tool node that generates dungeon rooms beneath itself, one room per
+/// occupied grid cell. The room_grid_builder editor plugin drives
+/// Generate()/FillGrid()/AddRoom()/RemoveRoom()/ClearRooms() from its dock
+/// panel and from viewport clicks; the [Export] fields are the serialized
+/// variables saved in the scene (Room Tile Amount x/z, grid size, tile size,
+/// doorway width, occupied cells, ...).
 /// Generated rooms are plain scene nodes (owner is set to the edited scene
 /// root), so they save into the .tscn and cost nothing at runtime.
 /// Each room follows the existing per-room hierarchy:
@@ -13,8 +15,10 @@ using System.Collections.Generic;
 ///     Collision (StaticBody3D: floor slab + wall slabs)
 ///     Walls     (Node3D: one MultiMeshInstance3D with all wall segments)
 ///     Floor     (Node3D: single BoxMesh MeshInstance3D)
-/// Sides shared with a neighboring grid room get a centered doorway gap in
-/// both the wall multimesh and the collision slabs when AutoDoorways is on.
+/// A side gets a centered doorway gap in both the wall multimesh and the
+/// collision slabs when AutoDoorways is on and the neighboring cell holds a
+/// room. Rebuilding replaces every generated room, so hand-made edits inside
+/// a generated room are lost on the next rebuild.
 /// </summary>
 [Tool]
 public partial class RoomGridBuilder : Node3D
@@ -36,8 +40,17 @@ public partial class RoomGridBuilder : Node3D
     [Export] public bool AutoDoorways = true;
     [Export] public Mesh WallMesh;
 
+    /// <summary>Occupied grid cells; one room is generated per entry.</summary>
+    [Export] public Godot.Collections.Array<Vector2I> Rooms = new Godot.Collections.Array<Vector2I>();
+
     public float RoomWidth => Mathf.Max(1, RoomTileAmount.X) * TileSize;
     public float RoomDepth => Mathf.Max(1, RoomTileAmount.Y) * TileSize;
+
+    /// <summary>Distance between the centers of two neighboring cells along X.</summary>
+    public float PitchX => Mathf.Max(0.001f, RoomWidth + RoomGap);
+
+    /// <summary>Distance between the centers of two neighboring cells along Z.</summary>
+    public float PitchZ => Mathf.Max(0.001f, RoomDepth + RoomGap);
 
     public override void _Ready()
     {
@@ -46,6 +59,44 @@ public partial class RoomGridBuilder : Node3D
     }
 
     public static string RoomName(int x, int z) => $"Room_{x}_{z}";
+
+    /// <summary>Parse a generated room node name back into its grid cell.</summary>
+    public static bool TryParseRoomName(string name, out Vector2I cell)
+    {
+        cell = Vector2I.Zero;
+        if (string.IsNullOrEmpty(name))
+            return false;
+        string[] parts = name.Split('_');
+        if (parts.Length != 3 || parts[0] != "Room")
+            return false;
+        if (!int.TryParse(parts[1], out int x) || !int.TryParse(parts[2], out int z))
+            return false;
+        cell = new Vector2I(x, z);
+        return true;
+    }
+
+    public bool HasRoom(Vector2I cell) => Rooms.Contains(cell);
+
+    /// <summary>Center of a cell in this node's local space.</summary>
+    public Vector3 CellToLocal(Vector2I cell) => new Vector3(cell.X * PitchX, 0f, cell.Y * PitchZ);
+
+    /// <summary>
+    /// Grid cell under a ray given in this node's local space. The floor plane
+    /// is y = 0; a cell owns the area around its center, so the hit point is
+    /// rounded to the nearest cell along each axis.
+    /// </summary>
+    public bool TryGetCellFromRay(Vector3 origin, Vector3 direction, out Vector2I cell)
+    {
+        cell = Vector2I.Zero;
+        if (Mathf.IsZeroApprox(direction.Y))
+            return false;
+        float t = -origin.Y / direction.Y;
+        if (t < 0f)
+            return false;
+        Vector3 hit = origin + direction * t;
+        cell = new Vector2I(Mathf.RoundToInt(hit.X / PitchX), Mathf.RoundToInt(hit.Z / PitchZ));
+        return true;
+    }
 
     public List<Node3D> GetGeneratedRooms()
     {
@@ -59,7 +110,63 @@ public partial class RoomGridBuilder : Node3D
     // GDScript-friendly count (List<T> return values are not bound to GDScript).
     public int GeneratedRoomCount => GetGeneratedRooms().Count;
 
-    /// <summary>Remove all previously generated rooms.</summary>
+    /// <summary>Occupied cells in a stable order (z first, then x).</summary>
+    public List<Vector2I> SortedRooms()
+    {
+        var cells = new List<Vector2I>(Rooms);
+        cells.Sort((a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
+        return cells;
+    }
+
+    /// <summary>Occupied cells as "x,z;x,z" (used for editor undo snapshots).</summary>
+    public string GetRoomsString()
+    {
+        var parts = new List<string>();
+        foreach (Vector2I cell in SortedRooms())
+            parts.Add($"{cell.X},{cell.Y}");
+        return string.Join(";", parts);
+    }
+
+    /// <summary>Replace the occupied cells with a "x,z;x,z" list and rebuild.</summary>
+    public void SetRoomsFromString(string encoded)
+    {
+        var cells = new Godot.Collections.Array<Vector2I>();
+        if (!string.IsNullOrEmpty(encoded))
+        {
+            foreach (string part in encoded.Split(';'))
+            {
+                if (part.Length == 0)
+                    continue;
+                string[] xy = part.Split(',');
+                if (xy.Length == 2 && int.TryParse(xy[0], out int x) && int.TryParse(xy[1], out int z))
+                    cells.Add(new Vector2I(x, z));
+            }
+        }
+        Rooms = cells;
+        Generate();
+    }
+
+    /// <summary>
+    /// Scenes saved before the cell list existed keep their rooms as children.
+    /// Adopt those rooms into the cell list so the first rebuild keeps them.
+    /// </summary>
+    public bool AdoptExistingRooms()
+    {
+        bool adopted = false;
+        foreach (Node child in GetChildren())
+        {
+            if (!child.HasMeta(GeneratedMeta))
+                continue;
+            if (TryParseRoomName(child.Name.ToString(), out Vector2I cell) && !Rooms.Contains(cell))
+            {
+                Rooms.Add(cell);
+                adopted = true;
+            }
+        }
+        return adopted;
+    }
+
+    /// <summary>Remove all previously generated rooms (the cell list is kept).</summary>
     public void ClearGenerated()
     {
         foreach (Node child in GetChildren())
@@ -72,7 +179,14 @@ public partial class RoomGridBuilder : Node3D
         }
     }
 
-    /// <summary>Rebuild the whole room grid from the serialized fields.</summary>
+    /// <summary>Drop every occupied cell and remove all generated rooms.</summary>
+    public void ClearRooms()
+    {
+        Rooms.Clear();
+        ClearGenerated();
+    }
+
+    /// <summary>Rebuild every room from the occupied cells.</summary>
     public void Generate()
     {
         ClearGenerated();
@@ -84,34 +198,59 @@ public partial class RoomGridBuilder : Node3D
             return;
         }
 
-        int gridX = Mathf.Max(1, GridSize.X);
-        int gridZ = Mathf.Max(1, GridSize.Y);
         float w = RoomWidth;
         float d = RoomDepth;
-        float pitchX = w + RoomGap;
-        float pitchZ = d + RoomGap;
 
         var floorMaterial = new StandardMaterial3D { AlbedoColor = FloorColor };
         Node owner = Engine.IsEditorHint() ? GetTree()?.EditedSceneRoot : null;
 
-        for (int i = 0; i < gridX; i++)
+        foreach (Vector2I cell in SortedRooms())
         {
-            for (int j = 0; j < gridZ; j++)
+            var room = new Node3D
             {
-                var room = new Node3D
-                {
-                    Name = RoomName(i, j),
-                    Position = new Vector3(i * pitchX, 0, j * pitchZ),
-                };
-                room.SetMeta(GeneratedMeta, true);
-                BuildRoom(room, w, d, mesh, floorMaterial,
-                    hasXNeg: i > 0, hasXPos: i < gridX - 1,
-                    hasZNeg: j > 0, hasZPos: j < gridZ - 1);
-                AddChild(room);
-                if (owner != null)
-                    SetOwnerRecursive(room, owner);
-            }
+                Name = RoomName(cell.X, cell.Y),
+                Position = CellToLocal(cell),
+            };
+            room.SetMeta(GeneratedMeta, true);
+            BuildRoom(room, w, d, mesh, floorMaterial,
+                hasXNeg: HasRoom(new Vector2I(cell.X - 1, cell.Y)),
+                hasXPos: HasRoom(new Vector2I(cell.X + 1, cell.Y)),
+                hasZNeg: HasRoom(new Vector2I(cell.X, cell.Y - 1)),
+                hasZPos: HasRoom(new Vector2I(cell.X, cell.Y + 1)));
+            AddChild(room);
+            if (owner != null)
+                SetOwnerRecursive(room, owner);
         }
+    }
+
+    /// <summary>Fill the GridSize rectangle with rooms, replacing the current cells.</summary>
+    public void FillGrid()
+    {
+        int gridX = Mathf.Max(1, GridSize.X);
+        int gridZ = Mathf.Max(1, GridSize.Y);
+        var cells = new Godot.Collections.Array<Vector2I>();
+        for (int i = 0; i < gridX; i++)
+            for (int j = 0; j < gridZ; j++)
+                cells.Add(new Vector2I(i, j));
+        Rooms = cells;
+        Generate();
+    }
+
+    /// <summary>Add one room at a cell and rebuild.</summary>
+    public void AddRoom(Vector2I cell)
+    {
+        if (Rooms.Contains(cell))
+            return;
+        Rooms.Add(cell);
+        Generate();
+    }
+
+    /// <summary>Remove the room at a cell and rebuild.</summary>
+    public void RemoveRoom(Vector2I cell)
+    {
+        if (!Rooms.Remove(cell))
+            return;
+        Generate();
     }
 
     private void BuildRoom(Node3D room, float w, float d, Mesh wallMesh, Material floorMaterial,

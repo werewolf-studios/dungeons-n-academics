@@ -3,8 +3,9 @@ using System.Collections.Generic;
 
 /// <summary>
 /// Headless checks for the RoomGridBuilder tool: instantiates it with known
-/// serialized values, generates a grid, and asserts room count, positions,
-/// floor sizes, wall segment counts and doorway gaps. Prints
+/// serialized values, fills a grid, places and removes single cells, and
+/// asserts room count, positions, floor sizes, wall segment counts, doorway
+/// gaps, cell picking and the legacy-room adoption path. Prints
 /// ROOM_GRID_VALIDATION_PASS and quits with code 0 on success.
 /// </summary>
 public partial class RoomGridValidation : Node
@@ -25,10 +26,11 @@ public partial class RoomGridValidation : Node
         builder.WallThickness = 1f;
         builder.DoorwayWidth = 4f;
         builder.AutoDoorways = true;
-        builder.Generate();
+        builder.FillGrid();
 
         List<Node3D> rooms = builder.GetGeneratedRooms();
         Check(rooms.Count == 4, $"4 rooms generated (got {rooms.Count})");
+        Check(builder.Rooms.Count == 4, $"4 cells in the cell list (got {builder.Rooms.Count})");
 
         CheckRoomPosition(builder, "Room_0_0", new Vector3(0, 0, 0));
         CheckRoomPosition(builder, "Room_1_0", new Vector3(40, 0, 0));
@@ -82,7 +84,7 @@ public partial class RoomGridValidation : Node
         builder.RoomTileAmount = new Vector2I(1, 1);
         builder.GridSize = new Vector2I(2, 1);
         builder.RoomGap = 10f;
-        builder.Generate();
+        builder.FillGrid();
         CheckRoomPosition(builder, "Room_1_0", new Vector3(30, 0, 0));
         var singleWalls = builder.GetNode<Node3D>("Room_1_0").GetNode<MultiMeshInstance3D>("Walls/WallsMesh");
         Check(singleWalls.Multimesh.InstanceCount == 5,
@@ -90,6 +92,69 @@ public partial class RoomGridValidation : Node
 
         builder.ClearGenerated();
         Check(builder.GetGeneratedRooms().Count == 0, "ClearGenerated removes all rooms");
+        Check(builder.Rooms.Count == 2, "ClearGenerated keeps the cell list");
+
+        // ---- single-cell placement: L-shape of 20x20 rooms at cells (0,0), (1,0), (0,1)
+        builder.RoomGap = 0f;
+        builder.ClearRooms();
+        Check(builder.Rooms.Count == 0, "ClearRooms empties the cell list");
+
+        builder.AddRoom(new Vector2I(0, 0));
+        builder.AddRoom(new Vector2I(1, 0));
+        builder.AddRoom(new Vector2I(0, 1));
+        Check(builder.GeneratedRoomCount == 3, $"3 rooms after three AddRoom calls (got {builder.GeneratedRoomCount})");
+        builder.AddRoom(new Vector2I(1, 0)); // already occupied: no-op
+        Check(builder.Rooms.Count == 3, "AddRoom on an occupied cell does not duplicate it");
+
+        // Room_0_0 shares +X and +Z: 2 punched sides (2 segments each) + 2 solid = 6.
+        CheckWallSegments(builder, "Room_0_0", 6);
+        // The two outer rooms share one side each: 2 + 3 = 5.
+        CheckWallSegments(builder, "Room_1_0", 5);
+        CheckWallSegments(builder, "Room_0_1", 5);
+
+        // Removing the +X neighbor closes Room_0_0's +X wall again.
+        builder.RemoveRoom(new Vector2I(1, 0));
+        Check(builder.GeneratedRoomCount == 2, $"2 rooms after RemoveRoom (got {builder.GeneratedRoomCount})");
+        Check(builder.GetNodeOrNull("Room_1_0") == null, "Room_1_0 node is gone");
+        CheckWallSegments(builder, "Room_0_0", 5);
+        builder.RemoveRoom(new Vector2I(5, 5)); // empty cell: no-op
+        Check(builder.Rooms.Count == 2, "RemoveRoom on an empty cell keeps the cell list");
+
+        // ---- cell picking on the floor plane (local space)
+        Check(builder.TryGetCellFromRay(new Vector3(25, 10, 0), Vector3.Down, out Vector2I picked)
+            && picked == new Vector2I(1, 0), $"downward ray at x=25 hits cell (1,0) (got {picked})");
+        Check(builder.TryGetCellFromRay(new Vector3(-25, 10, -5), Vector3.Down, out picked)
+            && picked == new Vector2I(-1, 0), $"downward ray at x=-25 hits cell (-1,0) (got {picked})");
+        Check(!builder.TryGetCellFromRay(new Vector3(0, 10, 0), Vector3.Up, out _),
+            "ray pointing away from the floor hits nothing");
+        Check(!builder.TryGetCellFromRay(new Vector3(0, 10, 0), Vector3.Right, out _),
+            "ray parallel to the floor hits nothing");
+
+        // ---- undo snapshot encoding
+        string encoded = builder.GetRoomsString();
+        Check(encoded == "0,0;0,1", $"cells encode as \"0,0;0,1\" (got \"{encoded}\")");
+        builder.SetRoomsFromString("2,3;-1,4");
+        Check(builder.Rooms.Count == 2 && builder.HasRoom(new Vector2I(2, 3)) && builder.HasRoom(new Vector2I(-1, 4)),
+            "SetRoomsFromString replaces the cell list");
+        CheckRoomPosition(builder, "Room_-1_4", new Vector3(-20, 0, 80));
+        builder.SetRoomsFromString("");
+        Check(builder.Rooms.Count == 0 && builder.GeneratedRoomCount == 0, "empty snapshot clears everything");
+
+        // ---- legacy scenes: rooms saved as children get adopted into the cell list
+        var legacy = new RoomGridBuilder();
+        AddChild(legacy);
+        var legacyRoom = new Node3D { Name = "Room_2_3" };
+        legacyRoom.SetMeta(RoomGridBuilder.GeneratedMeta, true);
+        legacy.AddChild(legacyRoom);
+        legacy.AddChild(new Node3D { Name = "HandPlaced" });
+        Check(legacy.AdoptExistingRooms(), "AdoptExistingRooms finds legacy generated rooms");
+        Check(legacy.Rooms.Count == 1 && legacy.HasRoom(new Vector2I(2, 3)),
+            $"only the generated room is adopted (got {legacy.Rooms.Count})");
+        legacy.Generate();
+        Check(legacy.GeneratedRoomCount == 1, "adopted cell regenerates one room");
+
+        builder.ClearRooms();
+        Check(builder.GetGeneratedRooms().Count == 0, "ClearRooms removes all rooms");
 
         GD.Print(_failures == 0 ? "ROOM_GRID_VALIDATION_PASS" : $"ROOM_GRID_VALIDATION_FAIL ({_failures} failures)");
         GetTree().Quit(_failures == 0 ? 0 : 1);
@@ -100,6 +165,13 @@ public partial class RoomGridValidation : Node
         var room = builder.GetNodeOrNull<Node3D>(roomName);
         Check(room != null && room.Position.IsEqualApprox(expected),
             $"{roomName} at {expected} (got {room?.Position})");
+    }
+
+    private void CheckWallSegments(RoomGridBuilder builder, string roomName, int expected)
+    {
+        var wallsMesh = builder.GetNodeOrNull<MultiMeshInstance3D>($"{roomName}/Walls/WallsMesh");
+        Check(wallsMesh != null && wallsMesh.Multimesh.InstanceCount == expected,
+            $"{roomName} has {expected} wall segments (got {wallsMesh?.Multimesh.InstanceCount})");
     }
 
     private void CheckDoorwayGap(Node3D room, float expectedZ, bool alongX)
