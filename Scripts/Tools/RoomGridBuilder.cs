@@ -1,5 +1,7 @@
 using Godot;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 
 /// <summary>
 /// Editor tool node that generates dungeon rooms beneath itself, one room per
@@ -17,13 +19,16 @@ using System.Collections.Generic;
 ///     Floor     (Node3D: single BoxMesh MeshInstance3D)
 /// A side gets a centered doorway gap in both the wall multimesh and the
 /// collision slabs when AutoDoorways is on and the neighboring cell holds a
-/// room. Rebuilding replaces every generated room, so hand-made edits inside
-/// a generated room are lost on the next rebuild.
+/// room. SyncRooms() (used by every cell and field edit) rebuilds only the
+/// rooms whose cell, doorway links or geometry changed, so hand-made edits in
+/// untouched rooms survive; Generate() replaces every room.
 /// </summary>
 [Tool]
 public partial class RoomGridBuilder : Node3D
 {
     public const string GeneratedMeta = "room_grid_generated";
+    public const string CellMeta = "room_grid_cell";
+    public const string SignatureMeta = "room_grid_signature";
     public const string DefaultWallMeshPath = "res://Models/Optimized/stone_wall.res";
 
     // Matches the hand-built rooms in player_controller_test.tscn.
@@ -143,7 +148,7 @@ public partial class RoomGridBuilder : Node3D
             }
         }
         Rooms = cells;
-        Generate();
+        SyncRooms();
     }
 
     /// <summary>
@@ -186,16 +191,39 @@ public partial class RoomGridBuilder : Node3D
         ClearGenerated();
     }
 
-    /// <summary>Rebuild every room from the occupied cells.</summary>
-    public void Generate()
-    {
-        ClearGenerated();
+    /// <summary>Replace every generated room from the occupied cells (hand edits are lost).</summary>
+    public void Generate() => Rebuild(force: true);
 
+    /// <summary>
+    /// Bring the generated rooms in line with the occupied cells, rebuilding
+    /// only the rooms whose cell, doorway links or geometry changed. Rooms that
+    /// stay untouched keep their node and any hand-made edits inside them.
+    /// </summary>
+    public void SyncRooms() => Rebuild(force: false);
+
+    private void Rebuild(bool force)
+    {
         Mesh mesh = WallMesh ?? GD.Load<Mesh>(DefaultWallMeshPath);
         if (mesh == null)
         {
             GD.PushError($"{nameof(RoomGridBuilder)}: wall mesh '{DefaultWallMeshPath}' failed to load.");
             return;
+        }
+
+        // Map the rooms that already exist to their cell and drop the ones whose
+        // cell is no longer occupied (plus leftovers of a duplicated cell).
+        var existingByCell = new Dictionary<Vector2I, Node3D>();
+        foreach (Node child in GetChildren())
+        {
+            if (!child.HasMeta(GeneratedMeta) || child is not Node3D room)
+                continue;
+            if (!TryGetRoomCell(room, out Vector2I cell) || !Rooms.Contains(cell) || existingByCell.ContainsKey(cell))
+            {
+                RemoveChild(room);
+                room.QueueFree();
+                continue;
+            }
+            existingByCell[cell] = room;
         }
 
         float w = RoomWidth;
@@ -204,14 +232,33 @@ public partial class RoomGridBuilder : Node3D
         var floorMaterial = new StandardMaterial3D { AlbedoColor = FloorColor };
         Node owner = Engine.IsEditorHint() ? GetTree()?.EditedSceneRoot : null;
 
+        var handled = new HashSet<Vector2I>();
         foreach (Vector2I cell in SortedRooms())
         {
+            if (!handled.Add(cell))
+                continue; // the cell list may hold the same cell twice
+
+            string signature = RoomSignature(cell, mesh);
+            if (existingByCell.TryGetValue(cell, out Node3D existing))
+            {
+                if (!force && existing.GetMeta(SignatureMeta, "").AsString() == signature)
+                {
+                    // Nothing about this room changed; only its position may have.
+                    existing.Position = CellToLocal(cell);
+                    continue;
+                }
+                RemoveChild(existing);
+                existing.QueueFree();
+            }
+
             var room = new Node3D
             {
                 Name = RoomName(cell.X, cell.Y),
                 Position = CellToLocal(cell),
             };
             room.SetMeta(GeneratedMeta, true);
+            room.SetMeta(CellMeta, cell);
+            room.SetMeta(SignatureMeta, signature);
             BuildRoom(room, w, d, mesh, floorMaterial,
                 hasXNeg: HasRoom(new Vector2I(cell.X - 1, cell.Y)),
                 hasXPos: HasRoom(new Vector2I(cell.X + 1, cell.Y)),
@@ -223,6 +270,47 @@ public partial class RoomGridBuilder : Node3D
         }
     }
 
+    /// <summary>Cell a generated room belongs to: its stored cell, or its name for older rooms.</summary>
+    private static bool TryGetRoomCell(Node3D room, out Vector2I cell)
+    {
+        if (room.HasMeta(CellMeta))
+        {
+            cell = room.GetMeta(CellMeta).AsVector2I();
+            return true;
+        }
+        return TryParseRoomName(room.Name.ToString(), out cell);
+    }
+
+    /// <summary>
+    /// Everything that decides what the room at this cell contains: its doorway
+    /// links, the room and wall dimensions, and the wall mesh. The cell pitch is
+    /// left out on purpose: it only moves rooms, which needs no rebuild.
+    /// </summary>
+    private string RoomSignature(Vector2I cell, Mesh mesh)
+    {
+        var sb = new StringBuilder();
+        sb.Append(cell.X).Append(',').Append(cell.Y).Append('|');
+        AppendSignatureValue(sb, RoomWidth);
+        AppendSignatureValue(sb, RoomDepth);
+        AppendSignatureValue(sb, WallHeight);
+        AppendSignatureValue(sb, WallThickness);
+        AppendSignatureValue(sb, FloorThickness);
+        AppendSignatureValue(sb, DoorwayWidth);
+        sb.Append(AutoDoorways ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X - 1, cell.Y)) ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X + 1, cell.Y)) ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X, cell.Y - 1)) ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X, cell.Y + 1)) ? '1' : '0');
+        sb.Append('|');
+        sb.Append(string.IsNullOrEmpty(mesh.ResourcePath)
+            ? mesh.GetInstanceId().ToString(CultureInfo.InvariantCulture)
+            : mesh.ResourcePath);
+        return sb.ToString();
+    }
+
+    private static void AppendSignatureValue(StringBuilder sb, float value)
+        => sb.Append(value.ToString("R", CultureInfo.InvariantCulture)).Append('|');
+
     /// <summary>Fill the GridSize rectangle with rooms, replacing the current cells.</summary>
     public void FillGrid()
     {
@@ -233,7 +321,7 @@ public partial class RoomGridBuilder : Node3D
             for (int j = 0; j < gridZ; j++)
                 cells.Add(new Vector2I(i, j));
         Rooms = cells;
-        Generate();
+        SyncRooms();
     }
 
     /// <summary>Add one room at a cell and rebuild.</summary>
@@ -242,7 +330,7 @@ public partial class RoomGridBuilder : Node3D
         if (Rooms.Contains(cell))
             return;
         Rooms.Add(cell);
-        Generate();
+        SyncRooms();
     }
 
     /// <summary>Remove the room at a cell and rebuild.</summary>
@@ -250,7 +338,7 @@ public partial class RoomGridBuilder : Node3D
     {
         if (!Rooms.Remove(cell))
             return;
-        Generate();
+        SyncRooms();
     }
 
     private void BuildRoom(Node3D room, float w, float d, Mesh wallMesh, Material floorMaterial,

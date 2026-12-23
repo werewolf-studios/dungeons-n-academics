@@ -33,6 +33,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
     private CheckBox _autoGenerate;
     private ConfirmationDialog _clearConfirm;
     private readonly Dictionary<string, SpinBox> _spins = new Dictionary<string, SpinBox>();
+    private bool _panelReady; // false while BuildPanel is still creating the rows
 
     // EditorInterface has no static accessor in 4.7; the plugin accessor is the way in.
 #pragma warning disable CS0618
@@ -97,6 +98,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
 
     private VBoxContainer BuildPanel()
     {
+        _panelReady = false;
         var root = new VBoxContainer();
         root.AddThemeConstantOverride("separation", 6);
 
@@ -152,7 +154,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         };
         root.AddChild(_placeMode);
 
-        _autoGenerate = new CheckBox { Text = "Auto-generate on change" };
+        _autoGenerate = new CheckBox { Text = "Auto-generate on change", ButtonPressed = true };
         root.AddChild(_autoGenerate);
 
         _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
@@ -166,6 +168,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         _clearConfirm.Confirmed += OnClearConfirmed;
         root.AddChild(_clearConfirm);
 
+        _panelReady = true;
         return root;
     }
 
@@ -174,10 +177,12 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         var text = new Label { Text = label, VerticalAlignment = VerticalAlignment.Center };
         var spin = new SpinBox { MinValue = min, MaxValue = max, Step = step, Value = min };
         spin.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        // Register before the spin enters the tree: adding it can emit
+        // ValueChanged, and the handler reads every row.
+        _spins[key] = spin;
         spin.ValueChanged += _ => OnFieldChanged();
         grid.AddChild(text);
         grid.AddChild(spin);
-        _spins[key] = spin;
     }
 
     private void OnPanelVisible()
@@ -225,7 +230,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
     private void SyncFromBuilder()
     {
         RoomGridBuilder builder = FindBuilder();
-        if (builder == null)
+        if (builder == null || !_panelReady)
             return;
         _syncing = true;
         _spins["tile_x"].Value = builder.RoomTileAmount.X;
@@ -293,24 +298,26 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
 
     private void OnFieldChanged()
     {
-        if (_syncing)
+        if (_syncing || !_panelReady)
             return;
         RoomGridBuilder builder = FindBuilder();
-        if (builder == null)
+        if (builder == null || !FieldValues.TryFromSpins(_spins, out FieldValues after))
             return;
 
         var before = new FieldValues(builder);
-        var after = FieldValues.FromSpins(_spins);
 
         EditorUndoRedoManager undoRedo = GetUndoRedo();
         undoRedo.CreateAction("Change room grid settings", UndoRedo.MergeMode.Disable, builder);
         after.AddProperties(undoRedo, builder, doAction: true);
+        if (_autoGenerate.ButtonPressed)
+            undoRedo.AddDoMethod(builder, new StringName("SyncRooms"));
+        // Undo replays its operations in registration order (measured in
+        // RoomGridValidation), so the old values are registered before the
+        // rebuild: the values are restored first and the rooms are brought back
+        // in line with them afterwards.
         before.AddProperties(undoRedo, builder, doAction: false);
         if (_autoGenerate.ButtonPressed)
-        {
-            undoRedo.AddDoMethod(builder, new StringName("Generate"));
-            undoRedo.AddUndoMethod(builder, new StringName("Generate"));
-        }
+            undoRedo.AddUndoMethod(builder, new StringName("SyncRooms"));
         undoRedo.CommitAction();
 
         AfterEdit();
@@ -318,12 +325,14 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
 
     private void OnFillGridPressed()
     {
+        if (!_panelReady)
+            return;
         RoomGridBuilder builder = FindBuilder();
-        if (builder == null)
+        if (builder == null || !FieldValues.TryFromSpins(_spins, out FieldValues fields))
             return;
 
         // The grid size comes from the panel so the fill matches what is shown.
-        Vector2I gridSize = FieldValues.FromSpins(_spins).GridSize;
+        Vector2I gridSize = fields.GridSize;
         int gridX = Mathf.Max(1, gridSize.X);
         int gridZ = Mathf.Max(1, gridSize.Y);
         var cells = new List<string>();
@@ -337,8 +346,9 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         EditorUndoRedoManager undoRedo = GetUndoRedo();
         undoRedo.CreateAction("Fill room grid", UndoRedo.MergeMode.Disable, builder);
         undoRedo.AddDoProperty(builder, new StringName("GridSize"), gridSize);
-        undoRedo.AddUndoProperty(builder, new StringName("GridSize"), oldGridSize);
         undoRedo.AddDoMethod(builder, new StringName("SetRoomsFromString"), string.Join(";", cells));
+        // Undo replays in registration order: grid size first, cells after.
+        undoRedo.AddUndoProperty(builder, new StringName("GridSize"), oldGridSize);
         undoRedo.AddUndoMethod(builder, new StringName("SetRoomsFromString"), before);
         undoRedo.CommitAction();
 
@@ -583,9 +593,22 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         {
         }
 
-        public static FieldValues FromSpins(Dictionary<string, SpinBox> spins)
+        private static readonly string[] Keys =
         {
-            return new FieldValues
+            "tile_x", "tile_z", "grid_x", "grid_z", "tile_size", "gap", "wall_h", "wall_t", "door_w",
+        };
+
+        /// <summary>False while the panel is still being built and a row is missing.</summary>
+        public static bool TryFromSpins(Dictionary<string, SpinBox> spins, out FieldValues values)
+        {
+            values = null;
+            foreach (string key in Keys)
+            {
+                if (!spins.TryGetValue(key, out SpinBox spin))
+                    return false;
+            }
+
+            values = new FieldValues
             {
                 RoomTileAmount = new Vector2I((int)spins["tile_x"].Value, (int)spins["tile_z"].Value),
                 GridSize = new Vector2I((int)spins["grid_x"].Value, (int)spins["grid_z"].Value),
@@ -595,6 +618,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
                 WallThickness = (float)spins["wall_t"].Value,
                 DoorwayWidth = (float)spins["door_w"].Value,
             };
+            return true;
         }
 
         public void AddProperties(EditorUndoRedoManager undoRedo, RoomGridBuilder builder, bool doAction)

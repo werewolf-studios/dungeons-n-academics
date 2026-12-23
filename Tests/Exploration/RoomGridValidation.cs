@@ -5,7 +5,8 @@ using System.Collections.Generic;
 /// Headless checks for the RoomGridBuilder tool: instantiates it with known
 /// serialized values, fills a grid, places and removes single cells, and
 /// asserts room count, positions, floor sizes, wall segment counts, doorway
-/// gaps, wall extents, cell picking and the legacy-room adoption path. Prints
+/// gaps, wall extents, cell picking, incremental rebuilds and the legacy-room
+/// adoption path. Prints
 /// ROOM_GRID_VALIDATION_PASS and quits with code 0 on success.
 /// </summary>
 public partial class RoomGridValidation : Node
@@ -195,8 +196,83 @@ public partial class RoomGridValidation : Node
         builder.ClearRooms();
         Check(builder.GetGeneratedRooms().Count == 0, "ClearRooms removes all rooms");
 
+        // ---- incremental rebuild: only rooms whose cell, doorway links or
+        // geometry changed are replaced; untouched rooms keep their hand edits.
+        var inc = new RoomGridBuilder();
+        AddChild(inc);
+        inc.RoomTileAmount = new Vector2I(1, 1);
+        inc.TileSize = 20f;
+        inc.RoomGap = 0f;
+        inc.WallHeight = 4f;
+        inc.WallThickness = 1f;
+        inc.DoorwayWidth = 4f;
+        inc.AutoDoorways = true;
+        inc.SetRoomsFromString("0,0;1,0;5,5");
+
+        Node3D incA = inc.GetNode<Node3D>("Room_0_0");
+        Node3D incFar = inc.GetNode<Node3D>("Room_5_5");
+        incFar.AddChild(new Node3D { Name = "HandEdit" });
+
+        // A room far away changes nothing for the existing ones.
+        inc.AddRoom(new Vector2I(9, 9));
+        Check(inc.GetNode<Node3D>("Room_0_0") == incA, "room without changed links is not rebuilt");
+        Check(inc.GetNode<Node3D>("Room_5_5") == incFar && incFar.GetNodeOrNull("HandEdit") != null,
+            "hand edit inside an untouched room survives");
+
+        // Removing the +X neighbor closes Room_0_0's doorway: it is rebuilt,
+        // while the far room stays as it is.
+        inc.RemoveRoom(new Vector2I(1, 0));
+        Check(inc.GetNodeOrNull("Room_1_0") == null, "removed room node is gone");
+        Check(inc.GetNode<Node3D>("Room_0_0") != incA, "room whose doorway links changed is rebuilt");
+        CheckWallSegments(inc, "Room_0_0", 4);
+        Check(inc.GetNode<Node3D>("Room_5_5") == incFar, "neighbor change does not rebuild far rooms");
+
+        // The cell pitch only moves rooms: a gap change rebuilds nothing.
+        inc.RoomGap = 5f;
+        inc.SyncRooms();
+        Check(inc.GetNode<Node3D>("Room_5_5") == incFar, "gap change does not rebuild rooms");
+        CheckRoomPosition(inc, "Room_5_5", new Vector3(125, 0, 125));
+
+        // A geometry change touches every room.
+        inc.WallHeight = 6f;
+        inc.SyncRooms();
+        Check(inc.GetNode<Node3D>("Room_5_5") != incFar, "wall height change rebuilds every room");
+
+        // Generate() replaces everything, keeping the cell list.
+        Node3D beforeGenerate = inc.GetNode<Node3D>("Room_0_0");
+        inc.Generate();
+        Check(inc.GetNode<Node3D>("Room_0_0") != beforeGenerate, "Generate replaces every room");
+        Check(inc.GeneratedRoomCount == 3, $"Generate keeps the cell list (got {inc.GeneratedRoomCount})");
+
+        // ---- undo replay order: the dock restores the old values before it
+        // rebuilds, which only works because undo operations replay in
+        // registration order. Locked in here so an engine change cannot break
+        // it silently.
+        Check(UndoOrder(false) == "AB", $"undo operations replay in registration order (got {UndoOrder(false)})");
+        Check(UndoOrder(true) == "BA", $"backward undo operations replay in reverse order (got {UndoOrder(true)})");
+
         GD.Print(_failures == 0 ? "ROOM_GRID_VALIDATION_PASS" : $"ROOM_GRID_VALIDATION_FAIL ({_failures} failures)");
         GetTree().Quit(_failures == 0 ? 0 : 1);
+    }
+
+    private readonly List<string> _orderLog = new List<string>();
+
+    public void RecordA() => _orderLog.Add("A");
+
+    public void RecordB() => _orderLog.Add("B");
+
+    /// <summary>Order in which UndoRedo replays two undo operations registered as A, B.</summary>
+    private string UndoOrder(bool backward)
+    {
+        var undoRedo = new UndoRedo();
+        undoRedo.CreateAction("order probe", UndoRedo.MergeMode.Disable, backward);
+        undoRedo.AddDoMethod(new Callable(this, new StringName("RecordA")));
+        undoRedo.AddUndoMethod(new Callable(this, new StringName("RecordA")));
+        undoRedo.AddUndoMethod(new Callable(this, new StringName("RecordB")));
+        undoRedo.CommitAction();
+        _orderLog.Clear();
+        undoRedo.Undo();
+        return string.Join("", _orderLog);
     }
 
     private void CheckRoomPosition(RoomGridBuilder builder, string roomName, Vector3 expected)
