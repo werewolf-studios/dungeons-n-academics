@@ -31,6 +31,8 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
     private Button _clearBtn;
     private CheckBox _placeMode;
     private CheckBox _autoGenerate;
+    private CheckBox _autoDoors;
+    private CheckBox _doorsLocked;
     private ConfirmationDialog _clearConfirm;
     private readonly Dictionary<string, SpinBox> _spins = new Dictionary<string, SpinBox>();
     private bool _panelReady; // false while BuildPanel is still creating the rows
@@ -157,6 +159,14 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         _autoGenerate = new CheckBox { Text = "Auto-generate on change", ButtonPressed = true };
         root.AddChild(_autoGenerate);
 
+        _autoDoors = new CheckBox { Text = "Doors in doorways (the gap is cut to the door frame)", ButtonPressed = true };
+        _autoDoors.Toggled += _ => OnFieldChanged();
+        root.AddChild(_autoDoors);
+
+        _doorsLocked = new CheckBox { Text = "Doors start locked", ButtonPressed = true };
+        _doorsLocked.Toggled += _ => OnFieldChanged();
+        root.AddChild(_doorsLocked);
+
         _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         root.AddChild(_status);
 
@@ -242,6 +252,8 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         _spins["wall_h"].Value = builder.WallHeight;
         _spins["wall_t"].Value = builder.WallThickness;
         _spins["door_w"].Value = builder.DoorwayWidth;
+        _autoDoors.ButtonPressed = builder.AutoDoors;
+        _doorsLocked.ButtonPressed = builder.DoorsStartLocked;
         _syncing = false;
         UpdateStatus();
     }
@@ -257,8 +269,15 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
             return;
         }
 
+        // With doors on, the doorway width comes from the door frame, not from the spin box.
+        _spins["door_w"].Editable = !builder.AutoDoors;
+
         string text = $"{builder.Rooms.Count} room(s) in the cell list, {builder.GeneratedRoomCount} generated. "
             + "Changes are not saved automatically (Ctrl+S).";
+        if (builder.AutoDoors && builder.AutoDoorways)
+            text += $"\nDoors: {builder.GeneratedDoorCount} placed, "
+                + (builder.DoorsStartLocked ? "locked until a puzzle unlocks them. " : "open. ")
+                + "Doorway Width is ignored while doors are on.";
         if (_placeMode != null && _placeMode.ButtonPressed)
         {
             text += _hasHover
@@ -301,7 +320,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         if (_syncing || !_panelReady)
             return;
         RoomGridBuilder builder = FindBuilder();
-        if (builder == null || !FieldValues.TryFromSpins(_spins, out FieldValues after))
+        if (builder == null || !FieldValues.TryFromControls(_spins, _autoDoors, _doorsLocked, out FieldValues after))
             return;
 
         var before = new FieldValues(builder);
@@ -328,7 +347,7 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         if (!_panelReady)
             return;
         RoomGridBuilder builder = FindBuilder();
-        if (builder == null || !FieldValues.TryFromSpins(_spins, out FieldValues fields))
+        if (builder == null || !FieldValues.TryFromControls(_spins, _autoDoors, _doorsLocked, out FieldValues fields))
             return;
 
         // The grid size comes from the panel so the fill matches what is shown.
@@ -577,6 +596,8 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
         public float WallHeight;
         public float WallThickness;
         public float DoorwayWidth;
+        public bool AutoDoors;
+        public bool DoorsStartLocked;
 
         public FieldValues(RoomGridBuilder builder)
         {
@@ -587,6 +608,8 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
             WallHeight = builder.WallHeight;
             WallThickness = builder.WallThickness;
             DoorwayWidth = builder.DoorwayWidth;
+            AutoDoors = builder.AutoDoors;
+            DoorsStartLocked = builder.DoorsStartLocked;
         }
 
         private FieldValues()
@@ -598,10 +621,13 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
             "tile_x", "tile_z", "grid_x", "grid_z", "tile_size", "gap", "wall_h", "wall_t", "door_w",
         };
 
-        /// <summary>False while the panel is still being built and a row is missing.</summary>
-        public static bool TryFromSpins(Dictionary<string, SpinBox> spins, out FieldValues values)
+        /// <summary>False while the panel is still being built and a control is missing.</summary>
+        public static bool TryFromControls(Dictionary<string, SpinBox> spins, CheckBox autoDoors, CheckBox doorsLocked,
+            out FieldValues values)
         {
             values = null;
+            if (autoDoors == null || doorsLocked == null)
+                return false;
             foreach (string key in Keys)
             {
                 if (!spins.TryGetValue(key, out SpinBox spin))
@@ -617,6 +643,8 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
                 WallHeight = (float)spins["wall_h"].Value,
                 WallThickness = (float)spins["wall_t"].Value,
                 DoorwayWidth = (float)spins["door_w"].Value,
+                AutoDoors = autoDoors.ButtonPressed,
+                DoorsStartLocked = doorsLocked.ButtonPressed,
             };
             return true;
         }
@@ -630,6 +658,8 @@ public partial class RoomGridBuilderPlugin : EditorPlugin
             Set(undoRedo, builder, "WallHeight", WallHeight, doAction);
             Set(undoRedo, builder, "WallThickness", WallThickness, doAction);
             Set(undoRedo, builder, "DoorwayWidth", DoorwayWidth, doAction);
+            Set(undoRedo, builder, "AutoDoors", AutoDoors, doAction);
+            Set(undoRedo, builder, "DoorsStartLocked", DoorsStartLocked, doAction);
         }
 
         private static void Set(EditorUndoRedoManager undoRedo, RoomGridBuilder builder,

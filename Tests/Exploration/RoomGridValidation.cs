@@ -5,8 +5,8 @@ using System.Collections.Generic;
 /// Headless checks for the RoomGridBuilder tool: instantiates it with known
 /// serialized values, fills a grid, places and removes single cells, and
 /// asserts room count, positions, floor sizes, wall segment counts, doorway
-/// gaps, wall extents, cell picking, incremental rebuilds and the legacy-room
-/// adoption path. Prints
+/// gaps, wall extents, cell picking, incremental rebuilds, doors and the
+/// legacy-room adoption path. Prints
 /// ROOM_GRID_VALIDATION_PASS and quits with code 0 on success.
 /// </summary>
 public partial class RoomGridValidation : Node
@@ -27,6 +27,7 @@ public partial class RoomGridValidation : Node
         builder.WallThickness = 1f;
         builder.DoorwayWidth = 4f;
         builder.AutoDoorways = true;
+        builder.AutoDoors = false; // this block checks plain DoorwayWidth gaps
         builder.FillGrid();
 
         List<Node3D> rooms = builder.GetGeneratedRooms();
@@ -165,6 +166,7 @@ public partial class RoomGridValidation : Node
         geo.WallThickness = 1f;
         geo.DoorwayWidth = 4f;
         geo.AutoDoorways = false;
+        geo.AutoDoors = false;
         geo.AddRoom(new Vector2I(0, 0));
 
         StaticBody3D sealedCollision = geo.GetNode<StaticBody3D>("Room_0_0/Collision");
@@ -207,6 +209,7 @@ public partial class RoomGridValidation : Node
         inc.WallThickness = 1f;
         inc.DoorwayWidth = 4f;
         inc.AutoDoorways = true;
+        inc.AutoDoors = false;
         inc.SetRoomsFromString("0,0;1,0;5,5");
 
         Node3D incA = inc.GetNode<Node3D>("Room_0_0");
@@ -243,6 +246,76 @@ public partial class RoomGridValidation : Node
         inc.Generate();
         Check(inc.GetNode<Node3D>("Room_0_0") != beforeGenerate, "Generate replaces every room");
         Check(inc.GeneratedRoomCount == 3, $"Generate keeps the cell list (got {inc.GeneratedRoomCount})");
+
+        // ---- doors: one per shared wall, the gap cut to the door frame, locked, no teleport
+        var doorScene = GD.Load<PackedScene>(RoomGridBuilder.DefaultDoorScenePath);
+        Check(doorScene != null, "default door scene loads");
+        Node doorProbe = doorScene.Instantiate();
+        bool doorMeasured = RoomGridBuilder.TryGetVisualBounds(doorProbe, out Aabb doorBounds);
+        doorProbe.Free();
+        Check(doorMeasured && doorBounds.Size.X > 1f,
+            $"door scene has a visible frame ({doorBounds.Size.X:0.00} wide, {doorBounds.Size.Y:0.00} tall)");
+        float frameWidth = doorBounds.Size.X;
+
+        var withDoors = new RoomGridBuilder();
+        AddChild(withDoors);
+        withDoors.RoomTileAmount = new Vector2I(1, 1);
+        withDoors.TileSize = 20f;
+        withDoors.RoomGap = 0f;
+        withDoors.WallHeight = 4f;
+        withDoors.WallThickness = 1f;
+        withDoors.DoorwayWidth = 4f; // ignored while doors are on
+        withDoors.AutoDoorways = true;
+        withDoors.AutoDoors = true;
+        withDoors.SetRoomsFromString("0,0;1,0");
+
+        Check(withDoors.GeneratedDoorCount == 1, $"touching rooms share one door (got {withDoors.GeneratedDoorCount})");
+        var sharedDoor = withDoors.GetNodeOrNull<Door>("Room_0_0/DoorXPos");
+        Check(sharedDoor != null, "the lower-cell room owns the shared door");
+        Check(withDoors.GetNodeOrNull("Room_1_0/DoorXNeg") == null, "the neighbour does not get a second door");
+        if (sharedDoor != null)
+        {
+            Check(sharedDoor.Position.IsEqualApprox(new Vector3(10f, withDoors.DoorYOffset, 0f)),
+                $"door sits on the wall between the rooms (got {sharedDoor.Position})");
+            Check(sharedDoor.Basis.Z.IsEqualApprox(new Vector3(-1f, 0f, 0f)),
+                $"door faces into the lower-cell room (got {sharedDoor.Basis.Z})");
+            Check(sharedDoor.StartsLocked && !sharedDoor.IsOpen, "generated door starts locked");
+            Check(!sharedDoor.TeleportEnabled, "generated door does not teleport");
+        }
+
+        // The doorway gap is cut to the door frame, not to DoorwayWidth.
+        float segment = (20f - frameWidth) / 2f;
+        float offset = frameWidth / 2f + segment / 2f;
+        StaticBody3D doorRoomCollision = withDoors.GetNode<StaticBody3D>("Room_0_0/Collision");
+        CheckWallBox(doorRoomCollision, new Vector3(9.5f, 2f, -offset), new Vector3(1f, 4f, segment),
+            "wall before the door frame");
+        CheckWallBox(doorRoomCollision, new Vector3(9.5f, 2f, offset), new Vector3(1f, 4f, segment),
+            "wall after the door frame");
+
+        // Rooms separated by a gap get a door in each of their own openings.
+        withDoors.RoomGap = 5f;
+        withDoors.SyncRooms();
+        Check(withDoors.GeneratedDoorCount == 2, $"separated rooms get a door each (got {withDoors.GeneratedDoorCount})");
+        var ownDoor = withDoors.GetNodeOrNull<Door>("Room_0_0/DoorXPos");
+        var neighbourDoor = withDoors.GetNodeOrNull<Door>("Room_1_0/DoorXNeg");
+        Check(ownDoor != null && ownDoor.Position.IsEqualApprox(new Vector3(9.5f, withDoors.DoorYOffset, 0f)),
+            $"door sits in the room's own wall (got {ownDoor?.Position})");
+        Check(neighbourDoor != null && neighbourDoor.Position.IsEqualApprox(new Vector3(-9.5f, withDoors.DoorYOffset, 0f)),
+            $"neighbour door sits in its own wall (got {neighbourDoor?.Position})");
+
+        // Doors off: no doors, and the gap goes back to DoorwayWidth.
+        withDoors.AutoDoors = false;
+        withDoors.SyncRooms();
+        Check(withDoors.GeneratedDoorCount == 0, "AutoDoors off removes the doors");
+        CheckWallBox(withDoors.GetNode<StaticBody3D>("Room_0_0/Collision"), new Vector3(9.5f, 2f, -6f),
+            new Vector3(1f, 4f, 8f), "doorway without doors uses DoorwayWidth");
+
+        // Unlocked doors start open.
+        withDoors.AutoDoors = true;
+        withDoors.DoorsStartLocked = false;
+        withDoors.SyncRooms();
+        var openDoor = withDoors.GetNodeOrNull<Door>("Room_0_0/DoorXPos");
+        Check(openDoor != null && openDoor.IsOpen, "door starts open when DoorsStartLocked is off");
 
         // ---- undo replay order: the dock restores the old values before it
         // rebuilds, which only works because undo operations replay in
