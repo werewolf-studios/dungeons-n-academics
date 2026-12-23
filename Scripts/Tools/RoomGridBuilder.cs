@@ -19,8 +19,10 @@ using System.Text;
 ///     Floor     (Node3D: single BoxMesh MeshInstance3D)
 /// A side gets a centered doorway gap in both the wall multimesh and the
 /// collision slabs when AutoDoorways is on and the neighboring cell holds a
-/// room. SyncRooms() (used by every cell and field edit) rebuilds only the
-/// rooms whose cell, doorway links or geometry changed, so hand-made edits in
+/// room. With AutoDoors on, every doorway also gets an instance of DoorScene
+/// and the gap is cut to that door's frame width instead of DoorwayWidth.
+/// SyncRooms() (used by every cell and field edit) rebuilds only the rooms
+/// whose cell, doorway links or geometry changed, so hand-made edits in
 /// untouched rooms survive; Generate() replaces every room.
 /// </summary>
 [Tool]
@@ -30,6 +32,10 @@ public partial class RoomGridBuilder : Node3D
     public const string CellMeta = "room_grid_cell";
     public const string SignatureMeta = "room_grid_signature";
     public const string DefaultWallMeshPath = "res://Models/Optimized/stone_wall.res";
+    public const string DefaultDoorScenePath = "res://Scenes/door.tscn";
+
+    // Rooms closer than this share one door on the wall between them.
+    private const float SharedWallEpsilon = 0.001f;
 
     // Matches the hand-built rooms in player_controller_test.tscn.
     public static readonly Color FloorColor = new Color(0.2462f, 0.111f, 0.0197f);
@@ -44,6 +50,13 @@ public partial class RoomGridBuilder : Node3D
     [Export] public float DoorwayWidth = 4f;
     [Export] public bool AutoDoorways = true;
     [Export] public Mesh WallMesh;
+
+    /// <summary>Put a door in every doorway; the gap is then cut to that door's frame width.</summary>
+    [Export] public bool AutoDoors = true;
+    [Export] public PackedScene DoorScene;
+    [Export] public bool DoorsStartLocked = true;
+    /// <summary>Height of the door node above the room floor (door.tscn keeps its model 1.5 below its origin).</summary>
+    [Export] public float DoorYOffset = 1f;
 
     /// <summary>Occupied grid cells; one room is generated per entry.</summary>
     [Export] public Godot.Collections.Array<Vector2I> Rooms = new Godot.Collections.Array<Vector2I>();
@@ -114,6 +127,20 @@ public partial class RoomGridBuilder : Node3D
 
     // GDScript-friendly count (List<T> return values are not bound to GDScript).
     public int GeneratedRoomCount => GetGeneratedRooms().Count;
+
+    /// <summary>Door instances inside the generated rooms.</summary>
+    public int GeneratedDoorCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (Node3D room in GetGeneratedRooms())
+                foreach (Node child in room.GetChildren())
+                    if (child is Door)
+                        count++;
+            return count;
+        }
+    }
 
     /// <summary>Occupied cells in a stable order (z first, then x).</summary>
     public List<Vector2I> SortedRooms()
@@ -229,6 +256,9 @@ public partial class RoomGridBuilder : Node3D
         float w = RoomWidth;
         float d = RoomDepth;
 
+        DoorSetup doors = GetDoorSetup();
+        float doorwayGap = doors.Enabled ? doors.FrameWidth : Mathf.Max(0f, DoorwayWidth);
+
         var floorMaterial = new StandardMaterial3D { AlbedoColor = FloorColor };
         Node owner = Engine.IsEditorHint() ? GetTree()?.EditedSceneRoot : null;
 
@@ -238,7 +268,7 @@ public partial class RoomGridBuilder : Node3D
             if (!handled.Add(cell))
                 continue; // the cell list may hold the same cell twice
 
-            string signature = RoomSignature(cell, mesh);
+            string signature = RoomSignature(cell, mesh, doors, doorwayGap);
             if (existingByCell.TryGetValue(cell, out Node3D existing))
             {
                 if (!force && existing.GetMeta(SignatureMeta, "").AsString() == signature)
@@ -263,7 +293,8 @@ public partial class RoomGridBuilder : Node3D
                 hasXNeg: HasRoom(new Vector2I(cell.X - 1, cell.Y)),
                 hasXPos: HasRoom(new Vector2I(cell.X + 1, cell.Y)),
                 hasZNeg: HasRoom(new Vector2I(cell.X, cell.Y - 1)),
-                hasZPos: HasRoom(new Vector2I(cell.X, cell.Y + 1)));
+                hasZPos: HasRoom(new Vector2I(cell.X, cell.Y + 1)),
+                doors, doorwayGap);
             AddChild(room);
             if (owner != null)
                 SetOwnerRecursive(room, owner);
@@ -286,7 +317,7 @@ public partial class RoomGridBuilder : Node3D
     /// links, the room and wall dimensions, and the wall mesh. The cell pitch is
     /// left out on purpose: it only moves rooms, which needs no rebuild.
     /// </summary>
-    private string RoomSignature(Vector2I cell, Mesh mesh)
+    private string RoomSignature(Vector2I cell, Mesh mesh, DoorSetup doors, float doorwayGap)
     {
         var sb = new StringBuilder();
         sb.Append(cell.X).Append(',').Append(cell.Y).Append('|');
@@ -295,7 +326,7 @@ public partial class RoomGridBuilder : Node3D
         AppendSignatureValue(sb, WallHeight);
         AppendSignatureValue(sb, WallThickness);
         AppendSignatureValue(sb, FloorThickness);
-        AppendSignatureValue(sb, DoorwayWidth);
+        AppendSignatureValue(sb, doorwayGap);
         sb.Append(AutoDoorways ? '1' : '0');
         sb.Append(HasRoom(new Vector2I(cell.X - 1, cell.Y)) ? '1' : '0');
         sb.Append(HasRoom(new Vector2I(cell.X + 1, cell.Y)) ? '1' : '0');
@@ -305,7 +336,112 @@ public partial class RoomGridBuilder : Node3D
         sb.Append(string.IsNullOrEmpty(mesh.ResourcePath)
             ? mesh.GetInstanceId().ToString(CultureInfo.InvariantCulture)
             : mesh.ResourcePath);
+        sb.Append('|');
+        sb.Append(doors.Enabled ? '1' : '0');
+        sb.Append(doors.Shared ? '1' : '0');
+        sb.Append(DoorsStartLocked ? '1' : '0');
+        AppendSignatureValue(sb, DoorYOffset);
+        AppendSignatureValue(sb, doors.FrameWidth);
+        sb.Append(doors.SceneKey);
         return sb.ToString();
+    }
+
+    /// <summary>How the doors of one rebuild are placed.</summary>
+    private readonly struct DoorSetup
+    {
+        public static readonly DoorSetup None = new DoorSetup(null, 0f, string.Empty, false);
+
+        public readonly PackedScene Scene;
+        public readonly float FrameWidth;
+        public readonly string SceneKey;
+
+        /// <summary>True when neighboring rooms touch, so a pair shares one door on the wall between them.</summary>
+        public readonly bool Shared;
+
+        public DoorSetup(PackedScene scene, float frameWidth, string sceneKey, bool shared)
+        {
+            Scene = scene;
+            FrameWidth = frameWidth;
+            SceneKey = sceneKey;
+            Shared = shared;
+        }
+
+        public bool Enabled => Scene != null;
+    }
+
+    private DoorSetup GetDoorSetup()
+    {
+        if (!AutoDoors || !AutoDoorways)
+            return DoorSetup.None;
+
+        PackedScene scene = DoorScene ?? GD.Load<PackedScene>(DefaultDoorScenePath);
+        if (scene == null)
+        {
+            GD.PushWarning($"{nameof(RoomGridBuilder)}: door scene '{DefaultDoorScenePath}' failed to load; doorways keep DoorwayWidth.");
+            return DoorSetup.None;
+        }
+        if (!TryGetSceneWidth(scene, out float width))
+        {
+            GD.PushWarning($"{nameof(RoomGridBuilder)}: door scene '{scene.ResourcePath}' shows no meshes; doorways keep DoorwayWidth.");
+            return DoorSetup.None;
+        }
+
+        string key = string.IsNullOrEmpty(scene.ResourcePath)
+            ? scene.GetInstanceId().ToString(CultureInfo.InvariantCulture)
+            : scene.ResourcePath;
+        return new DoorSetup(scene, width, key, RoomGap <= SharedWallEpsilon);
+    }
+
+    private static bool TryGetSceneWidth(PackedScene scene, out float width)
+    {
+        width = 0f;
+        Node instance = scene.Instantiate();
+        bool measured = TryGetVisualBounds(instance, out Aabb bounds) && bounds.Size.X > 0.01f;
+        if (measured)
+            width = bounds.Size.X;
+        instance.Free();
+        return measured;
+    }
+
+    /// <summary>Bounds of everything visible under a node, in that node's own space.</summary>
+    public static bool TryGetVisualBounds(Node root, out Aabb bounds)
+    {
+        bool found = false;
+        bounds = default;
+        if (root is VisualInstance3D rootVisual)
+        {
+            bounds = rootVisual.GetAabb();
+            found = true;
+        }
+        foreach (Node node in root.FindChildren("*", "VisualInstance3D", true, false))
+        {
+            if (node is not VisualInstance3D visual)
+                continue;
+            Aabb placed = TransformAabb(TransformRelativeTo(visual, root), visual.GetAabb());
+            bounds = found ? bounds.Merge(placed) : placed;
+            found = true;
+        }
+        return found;
+    }
+
+    private static Transform3D TransformRelativeTo(Node node, Node root)
+    {
+        Transform3D xf = Transform3D.Identity;
+        for (Node current = node; current != null && current != root; current = current.GetParent())
+            if (current is Node3D node3D)
+                xf = node3D.Transform * xf;
+        return xf;
+    }
+
+    private static Aabb TransformAabb(Transform3D xf, Aabb aabb)
+    {
+        Vector3 half = aabb.Size / 2f;
+        Basis b = xf.Basis;
+        var size = new Vector3(
+            Mathf.Abs(b.X.X) * half.X + Mathf.Abs(b.Y.X) * half.Y + Mathf.Abs(b.Z.X) * half.Z,
+            Mathf.Abs(b.X.Y) * half.X + Mathf.Abs(b.Y.Y) * half.Y + Mathf.Abs(b.Z.Y) * half.Z,
+            Mathf.Abs(b.X.Z) * half.X + Mathf.Abs(b.Y.Z) * half.Y + Mathf.Abs(b.Z.Z) * half.Z) * 2f;
+        return new Aabb(xf * aabb.GetCenter() - size / 2f, size);
     }
 
     private static void AppendSignatureValue(StringBuilder sb, float value)
@@ -342,13 +478,13 @@ public partial class RoomGridBuilder : Node3D
     }
 
     private void BuildRoom(Node3D room, float w, float d, Mesh wallMesh, Material floorMaterial,
-        bool hasXNeg, bool hasXPos, bool hasZNeg, bool hasZPos)
+        bool hasXNeg, bool hasXPos, bool hasZNeg, bool hasZPos, DoorSetup doors, float doorwayGap)
     {
         float t = Mathf.Max(0.01f, WallThickness);
         float h = Mathf.Max(0.01f, WallHeight);
         float halfW = w / 2f;
         float halfD = d / 2f;
-        float door = AutoDoorways ? Mathf.Max(0f, DoorwayWidth) : 0f;
+        float door = AutoDoorways ? doorwayGap : 0f;
 
         // Floor: one combined BoxMesh per room, top surface at y = 0.
         var floorRoot = new Node3D { Name = "Floor" };
@@ -392,6 +528,56 @@ public partial class RoomGridBuilder : Node3D
         wallsRoot.AddChild(new MultiMeshInstance3D { Name = "WallsMesh", Multimesh = multiMesh });
         room.AddChild(wallsRoot);
         room.AddChild(collision);
+
+        if (doors.Enabled)
+            AddDoors(room, doors, hasXNeg, hasXPos, hasZNeg, hasZPos, t);
+    }
+
+    /// <summary>
+    /// Door instances for this room's doorways. Rooms that touch share one door
+    /// on the wall between them, owned by the room with the lower cell; rooms
+    /// separated by a gap get a door in each of their own openings. Every door
+    /// faces into the room it belongs to, so the leaf swings into that room.
+    /// </summary>
+    private void AddDoors(Node3D room, DoorSetup doors, bool hasXNeg, bool hasXPos, bool hasZNeg, bool hasZPos, float wallThickness)
+    {
+        float halfW = RoomWidth / 2f;
+        float halfD = RoomDepth / 2f;
+        float inset = wallThickness / 2f;
+        float y = DoorYOffset;
+
+        if (hasXPos)
+        {
+            float x = doors.Shared ? halfW + RoomGap / 2f : halfW - inset;
+            AddDoor(room, "DoorXPos", new Vector3(x, y, 0f), -Mathf.Pi / 2f, doors.Scene);
+        }
+        if (hasZPos)
+        {
+            float z = doors.Shared ? halfD + RoomGap / 2f : halfD - inset;
+            AddDoor(room, "DoorZPos", new Vector3(0f, y, z), Mathf.Pi, doors.Scene);
+        }
+        if (doors.Shared)
+            return;
+
+        if (hasXNeg)
+            AddDoor(room, "DoorXNeg", new Vector3(-(halfW - inset), y, 0f), Mathf.Pi / 2f, doors.Scene);
+        if (hasZNeg)
+            AddDoor(room, "DoorZNeg", new Vector3(0f, y, -(halfD - inset)), 0f, doors.Scene);
+    }
+
+    private void AddDoor(Node3D room, string doorName, Vector3 position, float yaw, PackedScene doorScene)
+    {
+        Node instance = doorScene.Instantiate();
+        if (instance is Door door)
+        {
+            // Generated rooms are contiguous: the player walks through instead of teleporting.
+            door.TeleportEnabled = false;
+            door.StartsLocked = DoorsStartLocked;
+        }
+        instance.Name = doorName;
+        if (instance is Node3D node3D)
+            node3D.Transform = new Transform3D(new Basis(Vector3.Up, yaw), position);
+        room.AddChild(instance);
     }
 
     /// <summary>
@@ -468,6 +654,10 @@ public partial class RoomGridBuilder : Node3D
     private static void SetOwnerRecursive(Node node, Node owner)
     {
         node.Owner = owner;
+        // An instanced scene (a door) belongs to this scene through its root only:
+        // claiming its children would save them as separate nodes.
+        if (!string.IsNullOrEmpty(node.SceneFilePath))
+            return;
         foreach (Node child in node.GetChildren())
             SetOwnerRecursive(child, owner);
     }
