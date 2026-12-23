@@ -1,11 +1,15 @@
 using Godot;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 
 /// <summary>
-/// Editor tool node that generates a grid of dungeon rooms beneath itself.
-/// The room_grid_builder editor plugin drives Generate()/ClearGenerated() from
-/// its dock panel; the [Export] fields are the serialized variables saved in
-/// the scene (Room Tile Amount x/z, grid size, tile size, doorway width, ...).
+/// Editor tool node that generates dungeon rooms beneath itself, one room per
+/// occupied grid cell. The room_grid_builder editor plugin drives
+/// Generate()/FillGrid()/AddRoom()/RemoveRoom()/ClearRooms() from its dock
+/// panel and from viewport clicks; the [Export] fields are the serialized
+/// variables saved in the scene (Room Tile Amount x/z, grid size, tile size,
+/// doorway width, occupied cells, ...).
 /// Generated rooms are plain scene nodes (owner is set to the edited scene
 /// root), so they save into the .tscn and cost nothing at runtime.
 /// Each room follows the existing per-room hierarchy:
@@ -13,13 +17,18 @@ using System.Collections.Generic;
 ///     Collision (StaticBody3D: floor slab + wall slabs)
 ///     Walls     (Node3D: one MultiMeshInstance3D with all wall segments)
 ///     Floor     (Node3D: single BoxMesh MeshInstance3D)
-/// Sides shared with a neighboring grid room get a centered doorway gap in
-/// both the wall multimesh and the collision slabs when AutoDoorways is on.
+/// A side gets a centered doorway gap in both the wall multimesh and the
+/// collision slabs when AutoDoorways is on and the neighboring cell holds a
+/// room. SyncRooms() (used by every cell and field edit) rebuilds only the
+/// rooms whose cell, doorway links or geometry changed, so hand-made edits in
+/// untouched rooms survive; Generate() replaces every room.
 /// </summary>
 [Tool]
 public partial class RoomGridBuilder : Node3D
 {
     public const string GeneratedMeta = "room_grid_generated";
+    public const string CellMeta = "room_grid_cell";
+    public const string SignatureMeta = "room_grid_signature";
     public const string DefaultWallMeshPath = "res://Models/Optimized/stone_wall.res";
 
     // Matches the hand-built rooms in player_controller_test.tscn.
@@ -36,8 +45,17 @@ public partial class RoomGridBuilder : Node3D
     [Export] public bool AutoDoorways = true;
     [Export] public Mesh WallMesh;
 
+    /// <summary>Occupied grid cells; one room is generated per entry.</summary>
+    [Export] public Godot.Collections.Array<Vector2I> Rooms = new Godot.Collections.Array<Vector2I>();
+
     public float RoomWidth => Mathf.Max(1, RoomTileAmount.X) * TileSize;
     public float RoomDepth => Mathf.Max(1, RoomTileAmount.Y) * TileSize;
+
+    /// <summary>Distance between the centers of two neighboring cells along X.</summary>
+    public float PitchX => Mathf.Max(0.001f, RoomWidth + RoomGap);
+
+    /// <summary>Distance between the centers of two neighboring cells along Z.</summary>
+    public float PitchZ => Mathf.Max(0.001f, RoomDepth + RoomGap);
 
     public override void _Ready()
     {
@@ -46,6 +64,44 @@ public partial class RoomGridBuilder : Node3D
     }
 
     public static string RoomName(int x, int z) => $"Room_{x}_{z}";
+
+    /// <summary>Parse a generated room node name back into its grid cell.</summary>
+    public static bool TryParseRoomName(string name, out Vector2I cell)
+    {
+        cell = Vector2I.Zero;
+        if (string.IsNullOrEmpty(name))
+            return false;
+        string[] parts = name.Split('_');
+        if (parts.Length != 3 || parts[0] != "Room")
+            return false;
+        if (!int.TryParse(parts[1], out int x) || !int.TryParse(parts[2], out int z))
+            return false;
+        cell = new Vector2I(x, z);
+        return true;
+    }
+
+    public bool HasRoom(Vector2I cell) => Rooms.Contains(cell);
+
+    /// <summary>Center of a cell in this node's local space.</summary>
+    public Vector3 CellToLocal(Vector2I cell) => new Vector3(cell.X * PitchX, 0f, cell.Y * PitchZ);
+
+    /// <summary>
+    /// Grid cell under a ray given in this node's local space. The floor plane
+    /// is y = 0; a cell owns the area around its center, so the hit point is
+    /// rounded to the nearest cell along each axis.
+    /// </summary>
+    public bool TryGetCellFromRay(Vector3 origin, Vector3 direction, out Vector2I cell)
+    {
+        cell = Vector2I.Zero;
+        if (Mathf.IsZeroApprox(direction.Y))
+            return false;
+        float t = -origin.Y / direction.Y;
+        if (t < 0f)
+            return false;
+        Vector3 hit = origin + direction * t;
+        cell = new Vector2I(Mathf.RoundToInt(hit.X / PitchX), Mathf.RoundToInt(hit.Z / PitchZ));
+        return true;
+    }
 
     public List<Node3D> GetGeneratedRooms()
     {
@@ -59,7 +115,63 @@ public partial class RoomGridBuilder : Node3D
     // GDScript-friendly count (List<T> return values are not bound to GDScript).
     public int GeneratedRoomCount => GetGeneratedRooms().Count;
 
-    /// <summary>Remove all previously generated rooms.</summary>
+    /// <summary>Occupied cells in a stable order (z first, then x).</summary>
+    public List<Vector2I> SortedRooms()
+    {
+        var cells = new List<Vector2I>(Rooms);
+        cells.Sort((a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
+        return cells;
+    }
+
+    /// <summary>Occupied cells as "x,z;x,z" (used for editor undo snapshots).</summary>
+    public string GetRoomsString()
+    {
+        var parts = new List<string>();
+        foreach (Vector2I cell in SortedRooms())
+            parts.Add($"{cell.X},{cell.Y}");
+        return string.Join(";", parts);
+    }
+
+    /// <summary>Replace the occupied cells with a "x,z;x,z" list and rebuild.</summary>
+    public void SetRoomsFromString(string encoded)
+    {
+        var cells = new Godot.Collections.Array<Vector2I>();
+        if (!string.IsNullOrEmpty(encoded))
+        {
+            foreach (string part in encoded.Split(';'))
+            {
+                if (part.Length == 0)
+                    continue;
+                string[] xy = part.Split(',');
+                if (xy.Length == 2 && int.TryParse(xy[0], out int x) && int.TryParse(xy[1], out int z))
+                    cells.Add(new Vector2I(x, z));
+            }
+        }
+        Rooms = cells;
+        SyncRooms();
+    }
+
+    /// <summary>
+    /// Scenes saved before the cell list existed keep their rooms as children.
+    /// Adopt those rooms into the cell list so the first rebuild keeps them.
+    /// </summary>
+    public bool AdoptExistingRooms()
+    {
+        bool adopted = false;
+        foreach (Node child in GetChildren())
+        {
+            if (!child.HasMeta(GeneratedMeta))
+                continue;
+            if (TryParseRoomName(child.Name.ToString(), out Vector2I cell) && !Rooms.Contains(cell))
+            {
+                Rooms.Add(cell);
+                adopted = true;
+            }
+        }
+        return adopted;
+    }
+
+    /// <summary>Remove all previously generated rooms (the cell list is kept).</summary>
     public void ClearGenerated()
     {
         foreach (Node child in GetChildren())
@@ -72,11 +184,25 @@ public partial class RoomGridBuilder : Node3D
         }
     }
 
-    /// <summary>Rebuild the whole room grid from the serialized fields.</summary>
-    public void Generate()
+    /// <summary>Drop every occupied cell and remove all generated rooms.</summary>
+    public void ClearRooms()
     {
+        Rooms.Clear();
         ClearGenerated();
+    }
 
+    /// <summary>Replace every generated room from the occupied cells (hand edits are lost).</summary>
+    public void Generate() => Rebuild(force: true);
+
+    /// <summary>
+    /// Bring the generated rooms in line with the occupied cells, rebuilding
+    /// only the rooms whose cell, doorway links or geometry changed. Rooms that
+    /// stay untouched keep their node and any hand-made edits inside them.
+    /// </summary>
+    public void SyncRooms() => Rebuild(force: false);
+
+    private void Rebuild(bool force)
+    {
         Mesh mesh = WallMesh ?? GD.Load<Mesh>(DefaultWallMeshPath);
         if (mesh == null)
         {
@@ -84,34 +210,135 @@ public partial class RoomGridBuilder : Node3D
             return;
         }
 
-        int gridX = Mathf.Max(1, GridSize.X);
-        int gridZ = Mathf.Max(1, GridSize.Y);
+        // Map the rooms that already exist to their cell and drop the ones whose
+        // cell is no longer occupied (plus leftovers of a duplicated cell).
+        var existingByCell = new Dictionary<Vector2I, Node3D>();
+        foreach (Node child in GetChildren())
+        {
+            if (!child.HasMeta(GeneratedMeta) || child is not Node3D room)
+                continue;
+            if (!TryGetRoomCell(room, out Vector2I cell) || !Rooms.Contains(cell) || existingByCell.ContainsKey(cell))
+            {
+                RemoveChild(room);
+                room.QueueFree();
+                continue;
+            }
+            existingByCell[cell] = room;
+        }
+
         float w = RoomWidth;
         float d = RoomDepth;
-        float pitchX = w + RoomGap;
-        float pitchZ = d + RoomGap;
 
         var floorMaterial = new StandardMaterial3D { AlbedoColor = FloorColor };
         Node owner = Engine.IsEditorHint() ? GetTree()?.EditedSceneRoot : null;
 
-        for (int i = 0; i < gridX; i++)
+        var handled = new HashSet<Vector2I>();
+        foreach (Vector2I cell in SortedRooms())
         {
-            for (int j = 0; j < gridZ; j++)
+            if (!handled.Add(cell))
+                continue; // the cell list may hold the same cell twice
+
+            string signature = RoomSignature(cell, mesh);
+            if (existingByCell.TryGetValue(cell, out Node3D existing))
             {
-                var room = new Node3D
+                if (!force && existing.GetMeta(SignatureMeta, "").AsString() == signature)
                 {
-                    Name = RoomName(i, j),
-                    Position = new Vector3(i * pitchX, 0, j * pitchZ),
-                };
-                room.SetMeta(GeneratedMeta, true);
-                BuildRoom(room, w, d, mesh, floorMaterial,
-                    hasXNeg: i > 0, hasXPos: i < gridX - 1,
-                    hasZNeg: j > 0, hasZPos: j < gridZ - 1);
-                AddChild(room);
-                if (owner != null)
-                    SetOwnerRecursive(room, owner);
+                    // Nothing about this room changed; only its position may have.
+                    existing.Position = CellToLocal(cell);
+                    continue;
+                }
+                RemoveChild(existing);
+                existing.QueueFree();
             }
+
+            var room = new Node3D
+            {
+                Name = RoomName(cell.X, cell.Y),
+                Position = CellToLocal(cell),
+            };
+            room.SetMeta(GeneratedMeta, true);
+            room.SetMeta(CellMeta, cell);
+            room.SetMeta(SignatureMeta, signature);
+            BuildRoom(room, w, d, mesh, floorMaterial,
+                hasXNeg: HasRoom(new Vector2I(cell.X - 1, cell.Y)),
+                hasXPos: HasRoom(new Vector2I(cell.X + 1, cell.Y)),
+                hasZNeg: HasRoom(new Vector2I(cell.X, cell.Y - 1)),
+                hasZPos: HasRoom(new Vector2I(cell.X, cell.Y + 1)));
+            AddChild(room);
+            if (owner != null)
+                SetOwnerRecursive(room, owner);
         }
+    }
+
+    /// <summary>Cell a generated room belongs to: its stored cell, or its name for older rooms.</summary>
+    private static bool TryGetRoomCell(Node3D room, out Vector2I cell)
+    {
+        if (room.HasMeta(CellMeta))
+        {
+            cell = room.GetMeta(CellMeta).AsVector2I();
+            return true;
+        }
+        return TryParseRoomName(room.Name.ToString(), out cell);
+    }
+
+    /// <summary>
+    /// Everything that decides what the room at this cell contains: its doorway
+    /// links, the room and wall dimensions, and the wall mesh. The cell pitch is
+    /// left out on purpose: it only moves rooms, which needs no rebuild.
+    /// </summary>
+    private string RoomSignature(Vector2I cell, Mesh mesh)
+    {
+        var sb = new StringBuilder();
+        sb.Append(cell.X).Append(',').Append(cell.Y).Append('|');
+        AppendSignatureValue(sb, RoomWidth);
+        AppendSignatureValue(sb, RoomDepth);
+        AppendSignatureValue(sb, WallHeight);
+        AppendSignatureValue(sb, WallThickness);
+        AppendSignatureValue(sb, FloorThickness);
+        AppendSignatureValue(sb, DoorwayWidth);
+        sb.Append(AutoDoorways ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X - 1, cell.Y)) ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X + 1, cell.Y)) ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X, cell.Y - 1)) ? '1' : '0');
+        sb.Append(HasRoom(new Vector2I(cell.X, cell.Y + 1)) ? '1' : '0');
+        sb.Append('|');
+        sb.Append(string.IsNullOrEmpty(mesh.ResourcePath)
+            ? mesh.GetInstanceId().ToString(CultureInfo.InvariantCulture)
+            : mesh.ResourcePath);
+        return sb.ToString();
+    }
+
+    private static void AppendSignatureValue(StringBuilder sb, float value)
+        => sb.Append(value.ToString("R", CultureInfo.InvariantCulture)).Append('|');
+
+    /// <summary>Fill the GridSize rectangle with rooms, replacing the current cells.</summary>
+    public void FillGrid()
+    {
+        int gridX = Mathf.Max(1, GridSize.X);
+        int gridZ = Mathf.Max(1, GridSize.Y);
+        var cells = new Godot.Collections.Array<Vector2I>();
+        for (int i = 0; i < gridX; i++)
+            for (int j = 0; j < gridZ; j++)
+                cells.Add(new Vector2I(i, j));
+        Rooms = cells;
+        SyncRooms();
+    }
+
+    /// <summary>Add one room at a cell and rebuild.</summary>
+    public void AddRoom(Vector2I cell)
+    {
+        if (Rooms.Contains(cell))
+            return;
+        Rooms.Add(cell);
+        SyncRooms();
+    }
+
+    /// <summary>Remove the room at a cell and rebuild.</summary>
+    public void RemoveRoom(Vector2I cell)
+    {
+        if (!Rooms.Remove(cell))
+            return;
+        SyncRooms();
     }
 
     private void BuildRoom(Node3D room, float w, float d, Mesh wallMesh, Material floorMaterial,
@@ -147,18 +374,17 @@ public partial class RoomGridBuilder : Node3D
         AddBoxShape(collision, new Vector3(w, 1f, d), new Vector3(0, -0.5f, 0));
 
         Aabb aabb = wallMesh.GetAabb();
-        Vector3 meshCenter = aabb.GetCenter();
 
         // Wall segments are inset inside the room perimeter so two adjacent
         // rooms never overlap wall geometry on a shared edge.
         AddEdge(wallTransforms, collision, alongX: true, halfW, edgeZ: -halfD, inset: +t / 2f,
-            punched: AutoDoorways && hasZNeg, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasZNeg, door, aabb, t, h);
         AddEdge(wallTransforms, collision, alongX: true, halfW, edgeZ: +halfD, inset: -t / 2f,
-            punched: AutoDoorways && hasZPos, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasZPos, door, aabb, t, h);
         AddEdge(wallTransforms, collision, alongX: false, halfD, edgeZ: -halfW, inset: +t / 2f,
-            punched: AutoDoorways && hasXNeg, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasXNeg, door, aabb, t, h);
         AddEdge(wallTransforms, collision, alongX: false, halfD, edgeZ: +halfW, inset: -t / 2f,
-            punched: AutoDoorways && hasXPos, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasXPos, door, aabb, t, h);
 
         multiMesh.InstanceCount = wallTransforms.Count;
         for (int k = 0; k < wallTransforms.Count; k++)
@@ -174,38 +400,58 @@ public partial class RoomGridBuilder : Node3D
     /// </summary>
     private void AddEdge(List<Transform3D> wallTransforms, StaticBody3D collision,
         bool alongX, float half, float edgeZ, float inset, bool punched, float door,
-        Aabb aabb, Vector3 meshCenter, float t, float h)
+        Aabb aabb, float t, float h)
     {
         float fixedCoord = edgeZ + inset; // wall center line, inset into the room
         float gap = punched ? Mathf.Min(door, half * 2f) : 0f;
 
-        for (int s = 0; s < (gap > 0f ? 2 : 1); s++)
+        if (gap <= 0f)
+        {
+            // Solid edge: one wall segment across the whole edge.
+            AddWallSegment(wallTransforms, collision, alongX, fixedCoord, -half, half, aabb, t, h);
+            return;
+        }
+
+        // Punched edge: the centered doorway splits it into two segments.
+        for (int s = 0; s < 2; s++)
         {
             float from = s == 0 ? -half : gap / 2f;
             float to = s == 0 ? -gap / 2f : half;
             if (to - from <= 0f)
                 continue;
-            AddWallSegment(wallTransforms, collision, alongX, fixedCoord, from, to, aabb, meshCenter, t, h);
+            AddWallSegment(wallTransforms, collision, alongX, fixedCoord, from, to, aabb, t, h);
         }
+    }
+
+    /// <summary>
+    /// Instance transform that fits the wall mesh into one wall segment. Mesh
+    /// space is X = length, Y = height, Z = thickness: the scale maps those onto
+    /// the mesh's own axes and only the basis turns the segment onto its edge, so
+    /// an X-parallel wall keeps its length along Z and its thickness along X.
+    /// </summary>
+    public static Transform3D WallSegmentTransform(bool alongX, float fixedCoord, float from, float to,
+        Aabb meshAabb, float thickness, float height)
+    {
+        float len = to - from;
+        var scale = new Vector3(len / meshAabb.Size.X, height / meshAabb.Size.Y, thickness / meshAabb.Size.Z);
+        Basis basis = alongX ? Basis.Identity : new Basis(Vector3.Up, Mathf.Pi / 2f);
+        Basis scaled = basis * Basis.FromScale(scale);
+        Vector3 center = alongX
+            ? new Vector3((from + to) / 2f, height / 2f, fixedCoord)
+            : new Vector3(fixedCoord, height / 2f, (from + to) / 2f);
+        return new Transform3D(scaled, center - scaled * meshAabb.GetCenter());
     }
 
     private void AddWallSegment(List<Transform3D> wallTransforms, StaticBody3D collision,
         bool alongX, float fixedCoord, float from, float to,
-        Aabb aabb, Vector3 meshCenter, float t, float h)
+        Aabb aabb, float t, float h)
     {
         float len = to - from;
-        // Mesh space: X = wall length, Y = height, Z = thickness.
-        var scale = new Vector3(
-            (alongX ? len : t) / aabb.Size.X,
-            h / aabb.Size.Y,
-            (alongX ? t : len) / aabb.Size.Z);
-        Basis basis = alongX ? Basis.Identity : new Basis(Vector3.Up, Mathf.Pi / 2f);
-        Basis scaled = basis * Basis.FromScale(scale);
+        wallTransforms.Add(WallSegmentTransform(alongX, fixedCoord, from, to, aabb, t, h));
+
         Vector3 center = alongX
             ? new Vector3((from + to) / 2f, h / 2f, fixedCoord)
             : new Vector3(fixedCoord, h / 2f, (from + to) / 2f);
-        wallTransforms.Add(new Transform3D(scaled, center - scaled * meshCenter));
-
         Vector3 boxSize = alongX ? new Vector3(len, h, t) : new Vector3(t, h, len);
         AddBoxShape(collision, boxSize, center);
     }
