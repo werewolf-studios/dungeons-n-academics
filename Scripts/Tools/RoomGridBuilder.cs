@@ -286,18 +286,17 @@ public partial class RoomGridBuilder : Node3D
         AddBoxShape(collision, new Vector3(w, 1f, d), new Vector3(0, -0.5f, 0));
 
         Aabb aabb = wallMesh.GetAabb();
-        Vector3 meshCenter = aabb.GetCenter();
 
         // Wall segments are inset inside the room perimeter so two adjacent
         // rooms never overlap wall geometry on a shared edge.
         AddEdge(wallTransforms, collision, alongX: true, halfW, edgeZ: -halfD, inset: +t / 2f,
-            punched: AutoDoorways && hasZNeg, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasZNeg, door, aabb, t, h);
         AddEdge(wallTransforms, collision, alongX: true, halfW, edgeZ: +halfD, inset: -t / 2f,
-            punched: AutoDoorways && hasZPos, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasZPos, door, aabb, t, h);
         AddEdge(wallTransforms, collision, alongX: false, halfD, edgeZ: -halfW, inset: +t / 2f,
-            punched: AutoDoorways && hasXNeg, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasXNeg, door, aabb, t, h);
         AddEdge(wallTransforms, collision, alongX: false, halfD, edgeZ: +halfW, inset: -t / 2f,
-            punched: AutoDoorways && hasXPos, door, aabb, meshCenter, t, h);
+            punched: AutoDoorways && hasXPos, door, aabb, t, h);
 
         multiMesh.InstanceCount = wallTransforms.Count;
         for (int k = 0; k < wallTransforms.Count; k++)
@@ -313,38 +312,58 @@ public partial class RoomGridBuilder : Node3D
     /// </summary>
     private void AddEdge(List<Transform3D> wallTransforms, StaticBody3D collision,
         bool alongX, float half, float edgeZ, float inset, bool punched, float door,
-        Aabb aabb, Vector3 meshCenter, float t, float h)
+        Aabb aabb, float t, float h)
     {
         float fixedCoord = edgeZ + inset; // wall center line, inset into the room
         float gap = punched ? Mathf.Min(door, half * 2f) : 0f;
 
-        for (int s = 0; s < (gap > 0f ? 2 : 1); s++)
+        if (gap <= 0f)
+        {
+            // Solid edge: one wall segment across the whole edge.
+            AddWallSegment(wallTransforms, collision, alongX, fixedCoord, -half, half, aabb, t, h);
+            return;
+        }
+
+        // Punched edge: the centered doorway splits it into two segments.
+        for (int s = 0; s < 2; s++)
         {
             float from = s == 0 ? -half : gap / 2f;
             float to = s == 0 ? -gap / 2f : half;
             if (to - from <= 0f)
                 continue;
-            AddWallSegment(wallTransforms, collision, alongX, fixedCoord, from, to, aabb, meshCenter, t, h);
+            AddWallSegment(wallTransforms, collision, alongX, fixedCoord, from, to, aabb, t, h);
         }
+    }
+
+    /// <summary>
+    /// Instance transform that fits the wall mesh into one wall segment. Mesh
+    /// space is X = length, Y = height, Z = thickness: the scale maps those onto
+    /// the mesh's own axes and only the basis turns the segment onto its edge, so
+    /// an X-parallel wall keeps its length along Z and its thickness along X.
+    /// </summary>
+    public static Transform3D WallSegmentTransform(bool alongX, float fixedCoord, float from, float to,
+        Aabb meshAabb, float thickness, float height)
+    {
+        float len = to - from;
+        var scale = new Vector3(len / meshAabb.Size.X, height / meshAabb.Size.Y, thickness / meshAabb.Size.Z);
+        Basis basis = alongX ? Basis.Identity : new Basis(Vector3.Up, Mathf.Pi / 2f);
+        Basis scaled = basis * Basis.FromScale(scale);
+        Vector3 center = alongX
+            ? new Vector3((from + to) / 2f, height / 2f, fixedCoord)
+            : new Vector3(fixedCoord, height / 2f, (from + to) / 2f);
+        return new Transform3D(scaled, center - scaled * meshAabb.GetCenter());
     }
 
     private void AddWallSegment(List<Transform3D> wallTransforms, StaticBody3D collision,
         bool alongX, float fixedCoord, float from, float to,
-        Aabb aabb, Vector3 meshCenter, float t, float h)
+        Aabb aabb, float t, float h)
     {
         float len = to - from;
-        // Mesh space: X = wall length, Y = height, Z = thickness.
-        var scale = new Vector3(
-            (alongX ? len : t) / aabb.Size.X,
-            h / aabb.Size.Y,
-            (alongX ? t : len) / aabb.Size.Z);
-        Basis basis = alongX ? Basis.Identity : new Basis(Vector3.Up, Mathf.Pi / 2f);
-        Basis scaled = basis * Basis.FromScale(scale);
+        wallTransforms.Add(WallSegmentTransform(alongX, fixedCoord, from, to, aabb, t, h));
+
         Vector3 center = alongX
             ? new Vector3((from + to) / 2f, h / 2f, fixedCoord)
             : new Vector3(fixedCoord, h / 2f, (from + to) / 2f);
-        wallTransforms.Add(new Transform3D(scaled, center - scaled * meshCenter));
-
         Vector3 boxSize = alongX ? new Vector3(len, h, t) : new Vector3(t, h, len);
         AddBoxShape(collision, boxSize, center);
     }

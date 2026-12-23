@@ -5,7 +5,7 @@ using System.Collections.Generic;
 /// Headless checks for the RoomGridBuilder tool: instantiates it with known
 /// serialized values, fills a grid, places and removes single cells, and
 /// asserts room count, positions, floor sizes, wall segment counts, doorway
-/// gaps, cell picking and the legacy-room adoption path. Prints
+/// gaps, wall extents, cell picking and the legacy-room adoption path. Prints
 /// ROOM_GRID_VALIDATION_PASS and quits with code 0 on success.
 /// </summary>
 public partial class RoomGridValidation : Node
@@ -153,6 +153,45 @@ public partial class RoomGridValidation : Node
         legacy.Generate();
         Check(legacy.GeneratedRoomCount == 1, "adopted cell regenerates one room");
 
+        // ---- wall geometry: a solid edge spans the whole edge, and walls on the
+        // X-parallel edges run along Z instead of across the room.
+        var geo = new RoomGridBuilder();
+        AddChild(geo);
+        geo.RoomTileAmount = new Vector2I(1, 1);
+        geo.TileSize = 20f;
+        geo.RoomGap = 0f;
+        geo.WallHeight = 4f;
+        geo.WallThickness = 1f;
+        geo.DoorwayWidth = 4f;
+        geo.AutoDoorways = false;
+        geo.AddRoom(new Vector2I(0, 0));
+
+        StaticBody3D sealedCollision = geo.GetNode<StaticBody3D>("Room_0_0/Collision");
+        Check(sealedCollision.GetChildCount() == 5,
+            $"sealed room has 4 wall slabs + floor (got {sealedCollision.GetChildCount()})");
+        CheckWallBox(sealedCollision, new Vector3(0, 2, -9.5f), new Vector3(20, 4, 1), "-Z solid edge");
+        CheckWallBox(sealedCollision, new Vector3(0, 2, 9.5f), new Vector3(20, 4, 1), "+Z solid edge");
+        CheckWallBox(sealedCollision, new Vector3(-9.5f, 2, 0), new Vector3(1, 4, 20), "-X solid edge");
+        CheckWallBox(sealedCollision, new Vector3(9.5f, 2, 0), new Vector3(1, 4, 20), "+X solid edge");
+
+        geo.AutoDoorways = true;
+        geo.AddRoom(new Vector2I(1, 0));
+        StaticBody3D linkedCollision = geo.GetNode<StaticBody3D>("Room_0_0/Collision");
+        Check(linkedCollision.GetChildCount() == 6,
+            $"room with one neighbor has 5 wall slabs + floor (got {linkedCollision.GetChildCount()})");
+        CheckWallBox(linkedCollision, new Vector3(9.5f, 2, -6f), new Vector3(1, 4, 8), "+X edge before the doorway");
+        CheckWallBox(linkedCollision, new Vector3(9.5f, 2, 6f), new Vector3(1, 4, 8), "+X edge after the doorway");
+
+        // The wall instances use those same segment ranges. Their transforms are
+        // checked directly: multimesh instance data is not readable in headless runs.
+        Aabb wallAabb = GD.Load<Mesh>(RoomGridBuilder.DefaultWallMeshPath).GetAabb();
+        CheckWallTransform(wallAabb, alongX: true, -9.5f, -10f, 10f,
+            new Vector3(0, 2, -9.5f), new Vector3(20, 4, 1), "-Z edge wall instance");
+        CheckWallTransform(wallAabb, alongX: false, -9.5f, -10f, 10f,
+            new Vector3(-9.5f, 2, 0), new Vector3(1, 4, 20), "-X edge wall instance");
+        CheckWallTransform(wallAabb, alongX: false, 9.5f, -10f, -2f,
+            new Vector3(9.5f, 2, -6f), new Vector3(1, 4, 8), "+X doorway wall instance");
+
         builder.ClearRooms();
         Check(builder.GetGeneratedRooms().Count == 0, "ClearRooms removes all rooms");
 
@@ -172,6 +211,45 @@ public partial class RoomGridValidation : Node
         var wallsMesh = builder.GetNodeOrNull<MultiMeshInstance3D>($"{roomName}/Walls/WallsMesh");
         Check(wallsMesh != null && wallsMesh.Multimesh.InstanceCount == expected,
             $"{roomName} has {expected} wall segments (got {wallsMesh?.Multimesh.InstanceCount})");
+    }
+
+    /// <summary>Assert the room has a wall collision slab with this center and size.</summary>
+    private void CheckWallBox(StaticBody3D collision, Vector3 expectedCenter, Vector3 expectedSize, string what)
+    {
+        bool found = false;
+        foreach (Node child in collision.GetChildren())
+        {
+            if (child is not CollisionShape3D shape || shape.Shape is not BoxShape3D box)
+                continue;
+            if (shape.Position.IsEqualApprox(expectedCenter) && box.Size.IsEqualApprox(expectedSize))
+            {
+                found = true;
+                break;
+            }
+        }
+        Check(found, $"{what} has a {expectedSize} slab at {expectedCenter}");
+    }
+
+    /// <summary>Assert where a wall instance lands and how large it is.</summary>
+    private void CheckWallTransform(Aabb meshAabb, bool alongX, float fixedCoord, float from, float to,
+        Vector3 expectedCenter, Vector3 expectedSize, string what)
+    {
+        Transform3D xf = RoomGridBuilder.WallSegmentTransform(alongX, fixedCoord, from, to, meshAabb, 1f, 4f);
+        Aabb wall = TransformAabb(xf, meshAabb);
+        Check(wall.GetCenter().IsEqualApprox(expectedCenter) && wall.Size.IsEqualApprox(expectedSize),
+            $"{what} is {expectedSize} centered at {expectedCenter} (got {wall.Size} centered at {wall.GetCenter()})");
+    }
+
+    /// <summary>Bounds of a mesh AABB under an instance transform.</summary>
+    private static Aabb TransformAabb(Transform3D xf, Aabb aabb)
+    {
+        Vector3 half = aabb.Size / 2f;
+        Basis b = xf.Basis;
+        var size = new Vector3(
+            Mathf.Abs(b.X.X) * half.X + Mathf.Abs(b.Y.X) * half.Y + Mathf.Abs(b.Z.X) * half.Z,
+            Mathf.Abs(b.X.Y) * half.X + Mathf.Abs(b.Y.Y) * half.Y + Mathf.Abs(b.Z.Y) * half.Z,
+            Mathf.Abs(b.X.Z) * half.X + Mathf.Abs(b.Y.Z) * half.Y + Mathf.Abs(b.Z.Z) * half.Z) * 2f;
+        return new Aabb(xf * aabb.GetCenter() - size / 2f, size);
     }
 
     private void CheckDoorwayGap(Node3D room, float expectedZ, bool alongX)
