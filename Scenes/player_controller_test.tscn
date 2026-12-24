@@ -27,10 +27,10 @@
 [ext_resource type="Script" uid="uid://ckirned6xccad" path="res://Scripts/DemoEndTrigger.cs" id="26_demoend"]
 [ext_resource type="PackedScene" path="res://Scenes/Items/health_potion.tscn" id="27_potion"]
 [ext_resource type="PackedScene" path="res://Scenes/Puzzles/wall_button_puzzle.tscn" id="28_wallpuzzle"]
+[ext_resource type="Script" uid="uid://bqnssdkbj24x7" path="res://Scripts/Tools/RoomGridBuilder.cs" id="29_roomgrid"]
 [ext_resource type="ArrayMesh" path="res://Models/Optimized/stone_wall.res" id="mesh_stonewall"]
 [ext_resource type="ArrayMesh" path="res://Models/Optimized/stone_wall_variant_1.res" id="mesh_stonewall_v1"]
 [ext_resource type="ArrayMesh" path="res://Models/Optimized/stone_wall_variant_2.res" id="mesh_stonewall_v2"]
-[ext_resource type="Script" uid="uid://q6995k8bsvmy9" path="res://Scripts/Tools/RoomGridBuilder.cs" id="29_roomgrid"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_4ayu3"]
 
@@ -150,10 +150,10 @@ size = Vector3(19.391672, 0.169, 34.313446)
 [sub_resource type="BoxShape3D" id="BoxShape3D_hrye0"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ok73g"]
-size = Vector3(0.6, 4, 12.78)
+size = Vector3(0.6, 4, 11.992538)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_m4sfw"]
-size = Vector3(0.6, 4, 12.78)
+size = Vector3(0.6, 4, 14.034531)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_7kxsp"]
 size = Vector3(5.6, 0.6, 3.4)
@@ -988,23 +988,23 @@ transform = Transform3D(-0.6191465, 0, 0.9995207, 0, 4, 0, -19.990414, 0, -0.030
 shape = SubResource("BoxShape3D_4ayu3")
 
 [node name="EndRoomWallEastSouth" type="CollisionShape3D" parent="RoomWestHall/Collision" unique_id=1757039692]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48.15, 2, 81.63)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48.15, 2, 81.23627)
 shape = SubResource("BoxShape3D_ok73g")
 
 [node name="EndRoomWallEastNorth" type="CollisionShape3D" parent="RoomWestHall/Collision" unique_id=1432880112]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48.15, 2, 98.01)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48.15, 2, 97.38274)
 shape = SubResource("BoxShape3D_m4sfw")
 
 [node name="EndRoomCorridorFloor" type="CollisionShape3D" parent="RoomWestHall/Collision" unique_id=1086172260]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.25, -0.63, 89.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.049866, -0.63, 88.96161)
 shape = SubResource("BoxShape3D_7kxsp")
 
 [node name="EndRoomCorridorWallSouth" type="CollisionShape3D" parent="RoomWestHall/Collision" unique_id=1297170685]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.25, 2, 87.6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.25, 2, 87.07154)
 shape = SubResource("BoxShape3D_6mia1")
 
 [node name="EndRoomCorridorWallNorth" type="CollisionShape3D" parent="RoomWestHall/Collision" unique_id=1080337973]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.25, 2, 91)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.25, 2, 90.63446)
 shape = SubResource("BoxShape3D_skn3l")
 
 [node name="DoorWallWest" type="CollisionShape3D" parent="RoomWestHall/Collision" unique_id=1270525891]
@@ -1060,22 +1060,22 @@ multimesh = SubResource("MultiMesh_walls_RoomWestHall_1")
 multimesh = SubResource("MultiMesh_walls_RoomWestHall_2")
 
 [node name="WallEastS1" parent="RoomWestHall/Walls" unique_id=1341799738 instance=ExtResource("4_ya4er")]
-transform = Transform3D(-3.4990965e-08, 0, -1, 0, 1, 0, 0.8005, 0, -4.371139e-08, -48.132, 0, 78.4363)
+transform = Transform3D(-3.0252036e-08, 0, -1, 0, 1, 0, 0.6920859, 0, -4.371139e-08, -48.132, 0, 78.30965)
 
 [node name="WallEastS2" parent="RoomWestHall/Walls" unique_id=1088821538 instance=ExtResource("4_ya4er")]
-transform = Transform3D(-3.4990965e-08, 0, -1, 0, 1, 0, 0.8005, 0, -4.371139e-08, -48.132, 0, 84.8268)
+transform = Transform3D(-3.41308e-08, 0, -1, 0, 1, 0, 0.7808217, 0, -4.371139e-08, -48.132, 0, 84.09621)
 
 [node name="WallEastN1" parent="RoomWestHall/Walls" unique_id=781518439 instance=ExtResource("4_ya4er")]
-transform = Transform3D(-3.4990965e-08, 0, -1, 0, 1, 0, 0.8005, 0, -4.371139e-08, -48.132, 0, 94.8173)
+transform = Transform3D(-4.0713292e-08, 0, -1, 0, 1, 0, 0.93141156, 0, -4.371139e-08, -48.132, 0, 94.35724)
 
 [node name="WallEastN2" parent="RoomWestHall/Walls" unique_id=296082786 instance=ExtResource("4_ya4er")]
 transform = Transform3D(-3.4990965e-08, 0, -1, 0, 1, 0, 0.8005, 0, -4.371139e-08, -48.132, 0, 101.20135)
 
 [node name="CorridorWallSouth" parent="RoomWestHall/Walls" unique_id=323760371 instance=ExtResource("4_ya4er")]
-transform = Transform3D(0.664, 0, 0, 0, 1, 0, 0, 0, 1, -45.25, 0, 87.6)
+transform = Transform3D(0.8301144, 0, 0, 0, 0.84955597, 0, 0, 0, 1, -44.715355, 0, 87.06089)
 
 [node name="CorridorWallNorth" parent="RoomWestHall/Walls" unique_id=831520413 instance=ExtResource("4_ya4er")]
-transform = Transform3D(0.664, 0, 0, 0, 1, 0, 0, 0, 1, -45.25, 0, 91)
+transform = Transform3D(0.8301144, 0, 0, 0, 0.84955597, 0, 0, 0, 1, -44.715355, 0, 90.46089)
 
 [node name="Floor" type="Node3D" parent="RoomWestHall" unique_id=240257869]
 
@@ -1284,9 +1284,11 @@ maxCameraDistance = 2.0
 transparency = 1.0
 mesh = SubResource("SphereMesh_gu0sv")
 
+[node name="RoomGridBuilder" type="Node3D" parent="." unique_id=836951168]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -140, 0, 90)
+script = ExtResource("29_roomgrid")
+WallMesh = ExtResource("mesh_stonewall")
+
 [editable path="RoomEquation/MathSystem/GridMap"]
 [editable path="RoomWest/MathSystemTest2/GridMap"]
 [editable path="RoomWest/MathSystemTest2/GridMap2"]
-
-[node name="RoomGridBuilder" type="Node3D" parent="."]
-script = ExtResource("29_roomgrid")

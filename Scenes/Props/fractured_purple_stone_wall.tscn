@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://c3yya6ppjywpw"]
+
+[ext_resource type="PackedScene" uid="uid://0xyn5y5c0kv7" path="res://Scenes/Props/purple_stonewall_fractured.glb" id="1_qtfdg"]
+
+[node name="PurpleStoneWall" type="Node3D" unique_id=296082786]
+
+[node name="purple_stonewall_fractured" parent="." unique_id=1666379817 instance=ExtResource("1_qtfdg")]
+transform = Transform3D(4.2, 0, 0, 0, 3.8, 0, 0, 0, 1, 0, 0, 0)
